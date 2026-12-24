@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anesthesia Machine Trainer</title>
+<meta name="claude:search" content="Interactive anesthesia machine simulator for students. Operate a drawn anesthesia workstation with a ventilator display, bellows, flow tubes, vaporizer, APL valve and gas supply, work through fault scenarios such as leaks, disconnections and gas supply failures with a debrief, and run the 15-item pre-use checkout. Works on a computer or a phone turned sideways.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">Anesthesia Machine Trainer</div>
+  <select id="profile" aria-label="Machine type"></select>
+  <nav id="modes" aria-label="Mode">
+    <button data-mode="free" class="on">Free practice</button>
+    <button data-mode="scenario">Fault scenario</button>
+    <button data-mode="checkout">Pre-use checkout</button>
+  </nav>
+  <button id="sound">Sound off</button>
+</header>
+
+<main>
+  <section id="rig">
+    <!-- ===================== ventilator display ===================== -->
+    <div id="display" class="bezel">
+      <div class="screen">
+        <div class="topbar">
+          <div id="alarmmsg"><span id="alarmtext"></span></div>
+          <div class="status"><span id="st-mode"></span><span id="st-pt"></span><span id="st-pwr">AC ⏻</span><span id="st-clock"></span></div>
+        </div>
+        <div class="scr-body">
+          <canvas id="waves"></canvas>
+          <div id="numerics"></div>
+        </div>
+        <div id="quick"></div>
+      </div>
+      <div class="hardkeys">
+        <button id="silence" class="hk">Audio<br>pause</button>
+        <div class="wheel" aria-label="Control wheel">
+          <button id="whDown" class="hk" aria-label="Turn wheel down">◀</button>
+          <button id="whOk" class="hk ok" aria-label="Press wheel to confirm">●</button>
+          <button id="whUp" class="hk" aria-label="Turn wheel up">▶</button>
+        </div>
+        <div class="wheelhint">select a key,<br>turn, press ● to confirm</div>
+      </div>
+    </div>
+
+    <!-- ===================== machine hardware ===================== -->
+    <div id="hwtabs"><button data-pane="hw" class="on">Machine</button><button data-pane="trainer">Trainer</button></div>
+    <div id="hwscroll">
+    <svg id="hw" viewBox="0 0 1000 540" role="group" aria-label="Anesthesia machine controls">
+      <defs>
+        <linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfe3e6"/><stop offset="1" stop-color="#bcc3c9"/></linearGradient>
+        <linearGradient id="gPlate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f3f4"/><stop offset="1" stop-color="#dde1e4"/></linearGradient>
+        <linearGradient id="gGlass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cfe2ec" stop-opacity=".75"/><stop offset=".25" stop-color="#ffffff" stop-opacity=".55"/><stop offset=".6" stop-color="#dbe9f0" stop-opacity=".45"/><stop offset="1" stop-color="#b5cbd8" stop-opacity=".8"/></linearGradient>
+        <radialGradient id="gKnob" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#6d7780"/><stop offset=".6" stop-color="#2f363c"/><stop offset="1" stop-color="#15191c"/></radialGradient>
+        <radialGradient id="gKnobL" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#cfd5da"/><stop offset="1" stop-color="#9aa3ab"/></radialGradient>
+        <radialGradient id="gDial" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e7ea"/></radialGradient>
+        <linearGradient id="gMetal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a959e"/><stop offset=".5" stop-color="#5a646d"/><stop offset="1" stop-color="#3e464d"/></linearGradient>
+        <linearGradient id="gCyl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1f7a3b"/><stop offset=".35" stop-color="#4cc071"/><stop offset="1" stop-color="#17602d"/></linearGradient>
+        <linearGradient id="gVap" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a3036"/><stop offset=".3" stop-color="#59636c"/><stop offset="1" stop-color="#23282d"/></linearGradient>
+        <linearGradient id="gBag" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1d5d86"/><stop offset=".4" stop-color="#3f97c9"/><stop offset="1" stop-color="#184d70"/></linearGradient>
+        <pattern id="pPleat" width="10" height="9" patternUnits="userSpaceOnUse"><rect width="10" height="9" fill="#23282d"/><rect y="0" width="10" height="2.2" fill="#59626a"/><rect y="2.2" width="10" height="1.2" fill="#0e1113"/></pattern>
+        <pattern id="pGran" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.7" fill="#00000022"/><circle cx="5.5" cy="5.5" r="1.5" fill="#00000018"/></pattern>
+        <pattern id="pHose" width="7" height="14" patternUnits="userSpaceOnUse"><rect width="7" height="14" fill="#a9d4ee"/><rect width="2.4" height="14" fill="#7fb6d8"/></pattern>
+        <filter id="fSh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-opacity=".35"/></filter>
+      </defs>
+
+      <rect width="1000" height="540" rx="16" fill="url(#gBody)"/>
+      <rect x="0" y="512" width="1000" height="28" rx="0" fill="#9aa3ab"/>
+
+      <!-- ============ A: breathing system ============ -->
+      <rect x="12" y="12" width="322" height="492" rx="12" fill="url(#gPlate)" stroke="#9aa3ab"/>
+      <text x="24" y="32" class="sec">BREATHING SYSTEM</text>
+
+      <!-- patient hoses -->
+      <path d="M62 104 V128 Q62 150 30 152 H0" fill="none" stroke="url(#pHose)" stroke-width="13"/>
+      <path d="M132 104 V150 Q132 182 96 184 H0" fill="none" stroke="url(#pHose)" stroke-width="13"/>
+      <text id="ptlabel" x="18" y="204" class="lbl">to patient ◀</text>
+      <g id="ytools">
+        <g id="yBtn" class="pill" tabindex="0" role="button"><rect x="16" y="192" width="70" height="20" rx="10"/><text x="51" y="206" text-anchor="middle">Y: open</text></g>
+        <g id="tlBtn" class="pill" tabindex="0" role="button"><rect x="92" y="192" width="82" height="20" rx="10"/><text x="133" y="206" text-anchor="middle">Test lung</text></g>
+      </g>
+
+      <!-- unidirectional valves -->
+      <g>
+        <rect x="36" y="92" width="52" height="14" rx="3" fill="url(#gMetal)"/>
+        <path d="M40 92 a22 30 0 0 1 44 0 z" fill="url(#gGlass)" stroke="#7d909c"/>
+        <rect id="inspDisc" x="47" y="86" width="30" height="4.5" rx="2" fill="#fafafa" stroke="#6b6f73" stroke-width=".8"/>
+        <text x="62" y="58" text-anchor="middle" class="lbl">INSP</text>
+        <rect x="106" y="92" width="52" height="14" rx="3" fill="url(#gMetal)"/>
+        <path d="M110 92 a22 30 0 0 1 44 0 z" fill="url(#gGlass)" stroke="#7d909c"/>
+        <rect id="expDisc" x="117" y="86" width="30" height="4.5" rx="2" fill="#fafafa" stroke="#6b6f73" stroke-width=".8"/>
+        <text x="132" y="58" text-anchor="middle" class="lbl">EXP</text>
+      </g>
+
+      <!-- bag / vent switch -->
+      <g id="bvSwitch" tabindex="0" role="switch" class="click">
+        <rect x="28" y="222" width="138" height="44" rx="10" fill="#cfd5da" stroke="#8b949c"/>
+        <text x="50" y="249" text-anchor="middle" class="lbl b">BAG</text>
+        <text x="143" y="249" text-anchor="middle" class="lbl b">VENT</text>
+        <circle cx="97" cy="244" r="13" fill="#7b858e"/>
+        <g id="bvLever"><rect x="91" y="212" width="12" height="36" rx="6" fill="url(#gKnob)" filter="url(#fSh)"/><circle cx="97" cy="214" r="9" fill="url(#gKnob)"/></g>
+      </g>
+
+      <!-- APL valve -->
+      <g>
+        <circle cx="97" cy="328" r="50" fill="#e9ecee" stroke="#9aa3ab"/>
+        <g class="tick" id="aplTicks"></g>
+        <g id="aplKnob" aria-label="APL valve"><circle cx="97" cy="328" r="31" fill="url(#gKnob)" filter="url(#fSh)"/><g id="aplPtr"><rect x="94.5" y="299" width="5" height="18" rx="2" fill="#ffffff"/></g><text x="97" y="333" text-anchor="middle" class="kn">APL</text></g>
+        <text id="aplVal" x="97" y="392" text-anchor="middle" class="read"></text>
+      </g>
+
+      <!-- breathing bag -->
+      <g id="bag" tabindex="0" role="button" aria-label="Squeeze breathing bag" class="click">
+        <rect x="91" y="398" width="12" height="20" fill="#5b6670"/>
+        <ellipse id="bagBody" cx="97" cy="460" rx="30" ry="44" fill="url(#gBag)" stroke="#123c57"/>
+        <text x="97" y="464" text-anchor="middle" class="kn" id="bagTxt">BAG</text>
+      </g>
+
+      <!-- bellows -->
+      <g id="bellowsUnit">
+        <rect x="196" y="250" width="124" height="16" rx="4" fill="url(#gMetal)"/>
+        <rect id="bellowsBody" x="214" y="150" width="88" height="100" fill="url(#pPleat)"/>
+        <rect id="bellowsTop" x="210" y="144" width="96" height="8" rx="3" fill="#3a4147"/>
+        <rect x="204" y="44" width="108" height="206" rx="12" fill="url(#gGlass)" stroke="#7d909c" stroke-width="1.5"/>
+        <g class="tick" id="belTicks"></g>
+      </g>
+      <g id="pistonUnit" style="display:none">
+        <rect x="200" y="44" width="116" height="222" rx="10" fill="url(#gVap)" stroke="#1b1f23"/>
+        <text x="258" y="80" text-anchor="middle" class="kn">E-VENTILATOR</text>
+        <text x="258" y="96" text-anchor="middle" class="kn" style="font-size:9px;opacity:.7">electric piston</text>
+        <rect x="222" y="114" width="72" height="130" rx="6" fill="#0d0f11" stroke="#444c53"/>
+        <rect id="pistonHead" x="226" y="200" width="64" height="12" rx="3" fill="#aab3bb"/>
+        <rect id="pistonRod" x="254" y="212" width="8" height="30" fill="#6d7780"/>
+      </g>
+
+      <!-- airway pressure gauge -->
+      <g>
+        <circle cx="258" cy="322" r="42" fill="url(#gMetal)"/><circle cx="258" cy="322" r="37" fill="url(#gDial)"/>
+        <g class="tick" id="pawTicks"></g>
+        <g id="pawNeedle"><rect x="257" y="290" width="2" height="36" fill="#c0202c"/></g><circle cx="258" cy="322" r="4" fill="#2f363c"/>
+        <text x="258" y="346" text-anchor="middle" class="lbl" style="font-size:8px">cmH2O</text>
+      </g>
+
+      <!-- absorber -->
+      <g>
+        <rect x="204" y="376" width="108" height="12" rx="4" fill="url(#gMetal)"/>
+        <rect x="210" y="388" width="96" height="108" rx="8" fill="#fbfbf7" stroke="#7d909c"/>
+        <rect id="absUsed" x="210" y="496" width="96" height="0" fill="#8e5bb5"/>
+        <rect x="210" y="388" width="96" height="108" rx="8" fill="url(#pGran)"/>
+        <rect x="210" y="388" width="96" height="108" rx="8" fill="url(#gGlass)" opacity=".5" stroke="#7d909c"/>
+        <text x="258" y="372" text-anchor="middle" class="lbl">CO2 ABSORBER</text>
+      </g>
+
+      <!-- ============ B: gas delivery ============ -->
+      <rect x="346" y="12" width="346" height="492" rx="12" fill="url(#gPlate)" stroke="#9aa3ab"/>
+      <text x="358" y="32" class="sec">GAS DELIVERY</text>
+      <g id="gauges"></g>
+
+      <g id="tubes"></g>
+      <text id="fgTotal" x="442" y="499" text-anchor="middle" class="lbl"></text>
+
+      <!-- vaporizer -->
+      <g>
+        <rect x="548" y="188" width="132" height="246" rx="12" fill="url(#gVap)" stroke="#16191c" filter="url(#fSh)"/>
+        <rect x="548" y="296" width="132" height="34" fill="#f2c40f"/>
+        <text x="614" y="318" text-anchor="middle" style="font:700 13px 'Barlow Semi Condensed',sans-serif;fill:#2a2300;letter-spacing:.06em">SEVOFLURANE</text>
+        <rect x="656" y="342" width="14" height="80" rx="4" fill="#0e1113" stroke="#77818a"/>
+        <rect id="vapLiquid" x="658" y="380" width="10" height="40" fill="#f0dc7a"/>
+        <line x1="652" y1="410" x2="674" y2="410" stroke="#fff" stroke-width="1"/><text x="650" y="413" text-anchor="end" class="kn" style="font-size:8px">MIN</text>
+        <g id="vapKnob" aria-label="Vaporizer dial"><circle cx="606" cy="232" r="38" fill="url(#gKnobL)" stroke="#6d7780" filter="url(#fSh)"/><g id="vapPtr"><path d="M606 196 l6 12 h-12 z" fill="#c0202c"/></g><g class="tick" id="vapTicks"></g></g>
+        <rect x="576" y="350" width="62" height="28" rx="4" fill="#0e1113" stroke="#77818a"/>
+        <text id="vapVal" x="607" y="370" text-anchor="middle" class="lcd"></text>
+        <text x="607" y="392" text-anchor="middle" class="kn" style="font-size:9px">vol %</text>
+      </g>
+
+      <!-- O2 flush -->
+      <g id="flushBtn" tabindex="0" role="button" aria-label="O2 flush (hold)" class="click">
+        <circle cx="614" cy="470" r="27" fill="url(#gMetal)"/><circle id="flushCap" cx="614" cy="470" r="20" fill="#2e9e4f" stroke="#145c28" filter="url(#fSh)"/>
+        <text x="614" y="475" text-anchor="middle" style="font:700 13px 'Barlow Semi Condensed',sans-serif;fill:#fff">O2+</text>
+        <text x="660" y="474" class="lbl">FLUSH</text>
+      </g>
+
+      <!-- ============ C: supply ============ -->
+      <rect x="704" y="12" width="284" height="492" rx="12" fill="url(#gPlate)" stroke="#9aa3ab"/>
+      <text x="716" y="32" class="sec">SUPPLY · SCAVENGING</text>
+      <rect x="722" y="42" width="248" height="62" rx="6" fill="#f7f7f5" stroke="#b4bbc1"/>
+      <text x="846" y="54" text-anchor="middle" class="lbl" style="font-size:8px">WALL OUTLETS</text>
+      <g>
+        <circle cx="768" cy="78" r="15" fill="#fff" stroke="#2e9e4f" stroke-width="4"/><text x="768" y="82" text-anchor="middle" class="lbl b">O2</text>
+        <circle cx="846" cy="78" r="15" fill="#fff" stroke="#2b6fd6" stroke-width="4"/><text x="846" y="82" text-anchor="middle" class="lbl b">N2O</text>
+        <circle cx="924" cy="78" r="15" fill="#fff" stroke="#d9b800" stroke-width="4"/><text x="924" y="82" text-anchor="middle" class="lbl b">AIR</text>
+        <path d="M846 93 C846 120 846 130 846 150" fill="none" stroke="#2b6fd6" stroke-width="8" stroke-linecap="round"/>
+        <path d="M924 93 C924 120 924 130 924 150" fill="none" stroke="#d9b800" stroke-width="8" stroke-linecap="round"/>
+        <g id="o2hose" tabindex="0" role="button" aria-label="O2 pipeline hose" class="click">
+          <path id="o2hosePath" d="M768 93 C768 120 768 130 768 150" fill="none" stroke="#2e9e4f" stroke-width="8" stroke-linecap="round"/>
+          <rect id="o2hoseEnd" x="760" y="88" width="16" height="12" rx="3" fill="#8a959e"/>
+          <rect x="744" y="60" width="48" height="96" fill="transparent"/>
+        </g>
+      </g>
+      <rect x="730" y="150" width="232" height="16" rx="4" fill="url(#gMetal)"/>
+      <text id="hoseTxt" x="740" y="184" class="lbl"></text>
+
+      <!-- scavenging -->
+      <g>
+        <text x="760" y="214" text-anchor="middle" class="lbl">SCAVENGE</text>
+        <rect x="748" y="222" width="24" height="130" rx="6" fill="url(#gGlass)" stroke="#7d909c"/>
+        <line x1="744" y1="262" x2="776" y2="262" stroke="#444" /><line x1="744" y1="302" x2="776" y2="302" stroke="#444"/>
+        <circle id="scavFloat" cx="760" cy="282" r="8" fill="#e2502d" stroke="#7a2412"/>
+        <ellipse id="scavBag" cx="760" cy="400" rx="20" ry="34" fill="#6f4a8e" opacity=".85" stroke="#3e2753"/>
+        <rect x="756" y="352" width="8" height="18" fill="#5b6670"/>
+      </g>
+
+      <!-- AC -->
+      <g><circle cx="730" cy="478" r="6" fill="#32d26b" stroke="#17602d"/><text x="742" y="482" class="lbl">AC POWER</text></g>
+
+      <!-- O2 cylinder -->
+      <g>
+        <rect x="878" y="250" width="70" height="246" rx="30" fill="url(#gCyl)" stroke="#0f4420"/>
+        <rect x="900" y="226" width="26" height="30" rx="4" fill="url(#gMetal)"/>
+        <text x="913" y="390" text-anchor="middle" transform="rotate(-90 913 390)" style="font:700 20px 'Barlow Semi Condensed',sans-serif;fill:#eafff0;letter-spacing:.1em">OXYGEN</text>
+        <g id="cylValve" tabindex="0" role="switch" aria-label="O2 cylinder valve" class="click">
+          <g id="cylWheel"><circle cx="913" cy="214" r="19" fill="url(#gKnob)" filter="url(#fSh)"/><rect x="911" y="197" width="4" height="34" fill="#9aa3ab"/><rect x="896" y="212" width="34" height="4" fill="#9aa3ab"/></g>
+        </g>
+        <text id="cylTxt" x="868" y="218" text-anchor="end" class="lbl b"></text>
+      </g>
+    </svg>
+    </div>
+  </section>
+
+  <section id="trainer"></section>
+</main>
+<footer>Educational simulation of a generic anesthesia workstation. It is not a model of any manufacturer's device, is not for clinical use, and is no substitute for hands-on training or the operator's manual of the machine you use. Clinical content has not yet been reviewed by a practising anesthesia provider.</footer>
+
+<script src="engine.js"></script>
+<script src="content.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

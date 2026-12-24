@@ -124,3 +124,8 @@ footer{padding:6px 16px 20px;color:#8d98a2;font-size:12px;max-width:1100px;margi
   svg#hw{min-width:900px}
   footer{display:none}
 }
+
+/* embedded inside the operating-room app */
+body.embed header, body.embed #hwtabs, body.embed #trainer, body.embed footer { display: none !important; }
+body.embed { background: #14181c; }
+body.embed #rig { padding-top: 8px; }

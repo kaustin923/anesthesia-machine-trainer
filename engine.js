@@ -26,6 +26,7 @@
   const BELLOWS_CAP = 1.5, BAG_NOM = 3, BAG_C = 0.05;
   const VI = 1.5, VE = 2.0, FRC = 2.2, VD = 0.15;
 
+  const ROOM = { o2: 0.21, n2o: 0, n2: 0.79, co2: 0, agent: 0 };
   class Sim {
     constructor(opts) {
       opts = opts || {};
@@ -48,6 +49,8 @@
       this.tv = 0.5; this.rr = 12; this.ie = 2; this.peep = 5; this.pinsp = 12; this.pmax = 40;
       this.apl = 20; this.squeeze = false; this.yOccluded = false;
       this.ambu = false;
+      this.airway = 'ett';      // 'ett' | 'mask' | 'none' (patient off the circuit) | 'eso' (tube in the esophagus)
+      this.airLeak = 0; this.upperR = 0; this.hrBase = 72; this.standby = false; this.agentSeen = false; this.spT = 0; this._inV2 = 0;
       this.sensorInRoomAir = false;
       // faults
       this.f = {
@@ -63,7 +66,7 @@
         o2SensorGain: 1,
       };
       // patient
-      this.pt = { C: 0.05, R: 10, V: 0, vco2: 0.2, vo2: 0.25 };
+      this.pt = { C: 0.05, R: 10, V: 0, vco2: 0.2, vo2: 0.25, drive: 0, spRR: 14 };
       this.lung = mix(0.45, 0, 0.482, 0.05, 0.018);
       this.body = { co2: 0.057, agent: 0.016 };
       this.insp = mix(0.59, 0, 0.39, 0, 0.02);
@@ -86,7 +89,7 @@
       this.hypoxicT = 0; this.arrested = false;
     }
 
-    get R() { return this.pt.R + this.f.ettR; }
+    get R() { return this.pt.R + this.f.ettR + this.upperR; }
 
     step(dt) {
       const s = this, f = s.f, pt = s.pt;
@@ -127,10 +130,18 @@
       }
 
       // ---------- mechanics ----------
-      const lungAttached = !f.disconnect && !s.yOccluded && ((s.hasPatient && !s.ambu) || s.testLung);
-      const open = f.disconnect || (!lungAttached && !s.yOccluded);
-      const R = s.R, gl = f.leak;
-      const Palv = pt.V / pt.C;
+      const onCircuit = s.airway === 'ett' || s.airway === 'mask';
+      const lungAttached = !f.disconnect && !s.yOccluded && ((s.hasPatient && !s.ambu && onCircuit) || s.testLung);
+      const open = f.disconnect || (!lungAttached && !s.yOccluded && s.airway !== 'eso');
+      const R = s.R, gl = f.leak + s.airLeak;
+      // spontaneous effort: half-sine muscle pressure scaled by respiratory drive
+      let pmus = 0;
+      if (s.hasPatient && pt.drive > 0.02) {
+        const per = 60 / pt.spRR, ti = 0.36 * per;
+        s.spT = (s.spT + dt) % per;
+        if (s.spT < ti) pmus = pt.drive * 10 * Math.sin(Math.PI * s.spT / ti);
+      }
+      const Palv = pt.V / pt.C - pmus;
       let Pc = 0, qpt = 0, inspPhase = false, entrain = 0;
       const capV = piston ? 2.0 : BELLOWS_CAP;
 
@@ -207,6 +218,10 @@
           s.ambuT = (s.ambuT + dt) % 5;
           if (s.ambuT < 1.5) { ambuIn = 0.5 / 1.5; pt.V += ambuIn * dt; }
           else pt.V += (-Palv / R) * dt;
+        } else if (pt.drive > 0.02) {
+          // breathing room air
+          const q = -Palv / R; pt.V += q * dt;
+          if (q > 0) { const b4 = s._inV2; s._inV2 += q * dt; const fr = Math.max(0, s._inV2 - Math.max(b4, VD)); blend(s.lung, FRC + pt.V, mix(0.21, 0, 0.79), fr); } else s._inV2 = 0;
         } else {
           pt.V += Math.min(0, -Palv / R) * dt;
         }
@@ -248,8 +263,12 @@
         const fluxC = 0.5 * (s.body.co2 - s.lung.co2);
         s.lung.co2 += fluxC * dt / Va;
         s.body.co2 += (pt.vco2 / 60 - fluxC) * dt / 12;
-        const o2use = (pt.vo2 / 60) * dt / Va * (s.lung.o2 > 0.03 ? 1 : s.lung.o2 / 0.03);
-        s.lung.o2 -= s.arrested ? 0 : o2use;
+        const o2use = (pt.vo2 / 60) * dt / Va * Math.max(0.1, Math.min(1, Math.pow(s.lung.o2 / 0.10, 2)));   // extraction slows as alveolar O2 falls (blood reserve)
+        if (!s.arrested) {
+          // the volume of O2 taken up is replaced by mass inflow: circuit gas if the airway is open to the circuit, otherwise room air
+          const src = (lungAttached && s.upperR < 30) ? s.insp : ROOM;
+          s.lung.o2 -= o2use; for (const g in s.lung) s.lung[g] += o2use * (src[g] || 0);
+        }
         const fluxA = 0.012 * (s.lung.agent - s.body.agent);
         s.lung.agent -= fluxA * dt / Va;
         s.body.agent += fluxA * dt / 30;
@@ -257,7 +276,7 @@
         const pao2 = Math.max(0, s.lung.o2 * PB * 0.9 - 5);
         const sat = satFromPO2(pao2) * 100;
         s.spo2 += (sat - s.spo2) * dt / 15;
-        const hrT = s.spo2 < 60 ? 38 : s.spo2 < 88 ? 105 : 72;
+        const hrT = s.spo2 < 60 ? 38 : s.spo2 < 88 ? Math.max(105, s.hrBase) : s.hrBase;
         s.hr += (hrT - s.hr) * dt / 10;
         if (s.spo2 < 50) { s.hypoxicT += dt; if (s.hypoxicT > 60) s.arrested = true; } else s.hypoxicT = 0;
       }
@@ -282,7 +301,7 @@
           const target = br.exh < VD ? br.lastInCo2 : s.lung.co2;
           s.co2Y += (target - s.co2Y) * Math.min(1, dt / 0.15);
           if (s.co2Y > br.et) br.et = s.co2Y;
-          br.etA = s.lung.agent;
+          br.etA = s.lung.agent; br.etO = s.lung.o2;
           br.pe = Pc;
         }
       }
@@ -303,7 +322,7 @@
       if (br.ve < 0.03 || br.vi < 0.03) return;
       m.tve = br.ve; m.ppeak = br.pk; m.peepM = br.pe || 0;
       m.etco2 = br.et * PB; m.fico2 = (br.co2s / br.vi) * PB;
-      m.fiAgent = br.ags / br.vi * 100; m.etAgent = br.etA * 100;
+      m.fiAgent = br.ags / br.vi * 100; m.etAgent = br.etA * 100; m.eto2 = (br.etO || 0) * 100;
       if (br.last > 0) {
         br.intervals.push(s.t - br.last); if (br.intervals.length > 3) br.intervals.shift();
         const avg = br.intervals.reduce((x, y) => x + y, 0) / br.intervals.length;
@@ -316,6 +335,8 @@
     _alarms(dt, apnea) {
       const s = this, m = s.m, out = [];
       const add = (id, pri, text) => out.push({ id, pri, text });
+      if (m.etAgent > 0.3) s.agentSeen = true;
+      if (s.standby) { s.alarms = out; return; }
       const onPt = s.hasPatient;
       if (s.o2Psi < 30) add('o2supply', 'high', 'O2 SUPPLY PRESSURE LOW');
       else if (s.pipeO2Connected && s.pipe.o2 < 40) add('pipe', 'med', 'O2 pipeline pressure low - on cylinder');
@@ -336,7 +357,7 @@
         if (m.ppeak >= s.pmax - 0.01 && !apnea) add('pawhi', 'high', 'PPEAK HIGH');
         if (s.Pc >= 15) s._sustT += dt; else s._sustT = 0;
         if (s._sustT > 15) add('sust', 'high', 'SUSTAINED AIRWAY PRESSURE');
-        if (m.mac < 0.5 && !apnea && s.t > 30) add('mac', 'low', 'MAC low');
+        if (m.mac < 0.5 && !apnea && s.t > 30 && s.agentSeen) add('mac', 'low', 'MAC low');
       }
       s.alarms = out;
     }

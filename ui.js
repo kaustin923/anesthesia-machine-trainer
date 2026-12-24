@@ -21,6 +21,9 @@
   let profile = PROFILES[0];
   PROFILES.forEach(p => $('profile').appendChild(new Option(p.name, p.id)));
 
+  // Embedded in the operating-room app: the parent page owns the simulation and steps it; this page only draws and takes input.
+  const EMBED = /[?&]embed=1/.test(location.search) && window.parent !== window && !!window.parent.__or;
+  if (EMBED) document.body.classList.add('embed');
   let sim, mode = 'free', scen = null, ck = null;
   let silenceUntil = 0;
   const newSim = opts => new Sim(Object.assign({ ventDrive: profile.drive }, opts || {}));
@@ -403,12 +406,16 @@
   let last = performance.now(), acc = 0, lastRender = 0;
   function frame(ts) {
     const dtReal = Math.min(0.25, (ts - last) / 1000); last = ts; acc += dtReal;
-    while (acc >= 0.02) { sim.step(0.02); record(); acc -= 0.02; scenTick(); }
+    if (EMBED) {
+      sim = window.parent.__or.sim; profile = PROFILES.find(p => p.drive === sim.ventDrive) || profile;
+      const n = Math.min(40, Math.floor(acc / 0.02) * (window.parent.__or.speed || 1)); acc = acc % 0.02;
+      for (let i = 0; i < n; i++) record();
+    } else while (acc >= 0.02) { sim.step(0.02); record(); acc -= 0.02; scenTick(); }
     if (ts - lastRender > 50) { lastRender = ts; render(ts / 1000); }
-    sounds(ts / 1000);
+    if (!EMBED) sounds(ts / 1000);
     requestAnimationFrame(frame);
   }
-  startFree();
+  if (EMBED) sim = window.parent.__or.sim; else startFree();
   window.__trainer = { get sim() { return sim; }, get scen() { return scen; }, get ck() { return ck; }, startScenario, FAULTS };
   requestAnimationFrame(frame);
 })();
