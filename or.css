@@ -93,11 +93,12 @@ table.sc .ok td:first-child { color: var(--ok); } table.sc .part td:first-child 
 @media (max-width: 760px) {
   #top { height: 42px; gap: 6px; padding: 0 8px; } #caseName, #soundBtn { display: none; } #top button { padding: 5px 8px; font-size: 14px; } #top .brand { font-size: 17px; }
   #hud { top: 46px; right: 6px; left: 6px; width: auto; grid-template-columns: 1fr; padding: 4px; } #hudwave { display: none; } #hudnum { grid-template-rows: none; grid-template-columns: repeat(5, 1fr); } .n b { font-size: 21px; } .n.bp b { font-size: 16px; } .n em { font-size: 11px; }
-  #panel { top: auto; left: 6px; right: 6px; width: auto; bottom: 62px; max-height: 56vh; } #dock { left: 6px; right: 6px; transform: none; justify-content: space-between; } #dock button { padding: 9px 7px; font-size: 14px; flex: 1; }
+  #panel { top: auto; left: 6px; right: 6px; width: auto; bottom: 62px; max-height: 46vh; } #dock { left: 6px; right: 6px; transform: none; justify-content: space-between; } #dock button { padding: 9px 7px; font-size: 14px; flex: 1; }
   #feed div:not(:last-child) { display: none; } #top .brand { white-space: nowrap; font-size: 15px; }
   #coach { bottom: 64px; } body.panel-open #coach { bottom: auto; top: 104px; } .pick { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, 1fr); } .lab { font-size: 13px; padding: 3px 9px 3px 8px; }
   body.at-machine #hud { left: 6px; right: 6px; top: 46px; width: auto; } .mbar span { margin-right: 0; } #machineWrap .mbar b { display: none; } #machineFrame { margin-top: 44px; }
 }
+@media (min-width: 600px) and (max-width: 760px) and (min-height: 521px) { #panel { top: 116px; bottom: 62px; left: 6px; right: auto; width: 310px; max-height: none; } body.panel-open #coach { top: auto; bottom: 64px; left: 326px; right: 6px; width: auto; transform: none; } }
 @media (max-height: 520px) and (orientation: landscape) {
   #top { height: 38px; } #caseName, #soundBtn, #phases { display: none; }
   #hud { top: 40px; right: 6px; left: auto; width: 210px; grid-template-columns: 1fr; padding: 4px; } #hudwave { display: none; } #hudnum { grid-template-columns: 1fr 1fr; grid-template-rows: none; } .n b { font-size: 20px; } .n.bp { grid-column: 1 / -1; }

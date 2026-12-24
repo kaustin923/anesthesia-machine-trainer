@@ -539,6 +539,10 @@ function frame(ts) {
     }
   }
   if (tourI >= 0) placeTour();
+  if (room && room.setInset) { const p = $('panel'); let ins = [0, 0, 0, 0];
+    if (!p.hidden && !document.body.classList.contains('at-machine')) { const r = p.getBoundingClientRect(), hr = $('hud').getBoundingClientRect(), top = hr.width > innerWidth * 0.6 ? hr.bottom : 48;
+      ins = r.width < innerWidth * 0.7 ? (r.left < innerWidth / 2 ? [r.right, 0, 0, 0] : [0, 0, innerWidth - r.left, 0]) : [0, top, 0, innerHeight - r.top]; }
+    room.setInset(...ins); }
   if (room) {
     const st = S ? { breath: clamp(sim.pt.V / 0.6, 0, 1.3), monitors: has('monitors'), mask: S.maskOn, ett: !!S.intubated || S.lma, eyesOpen: S.pt.conscious, taped: has('tape'), bag: clamp(sim.res / 3, 0.1, 1) * (sim.squeeze ? 0.6 : 1), bellows: sim.mode === 'vent' ? clamp(sim.res / 1.5, 0, 1) : 1, absorbent: sim.f.absorbent, draped: has('incision'), drawScreens } : null;
     room.update(dtReal, st);

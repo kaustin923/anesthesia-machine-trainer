@@ -34,7 +34,7 @@ export function createRoom(canvas, hooks = {}) {
   buildShell(K, scene, { W, D, H });
   const table = buildTable(K, P); K.bake(table); scene.add(table);
   const patient = buildPatient(K, P, { changed: dirty });
-  station('patient', patient.group, [-0.6, P + 0.3, 0], [-1.02, 1.72, -0.62], [-0.66, 1.08, 0.1]);
+  station('patient', patient.group, [-0.6, P + 0.3, 0], [-1.08, 1.72, -0.6], [-0.78, 1.08, 0.06]);
   scene.add(K.bake(buildIV(K, patient.ivSite)));
 
   // ---------------- anesthesia workstation and its connections ----------------
@@ -103,7 +103,12 @@ export function createRoom(canvas, hooks = {}) {
   canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || down) return; const id = pickAt(e); if (id !== hoverId) { hoverId = id; canvas.style.cursor = id ? 'pointer' : 'grab'; if (hooks.onHover) hooks.onHover(id); } });
 
   function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; const pr = quality === 2 ? Math.min(1.5, basePR) : quality === 0 ? Math.min(1, basePR) : basePR; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); if (composer) { composer.setPixelRatio(pr); composer.setSize(w, h); }
-    camera.aspect = w / h; camera.fov = w / h < 1 ? 62 : 46; camera.updateProjectionMatrix(); }
+    camera.aspect = w / h; camera.fov = w / h < 1 ? 62 : 46; applyView(true); }
+  // Part of the view can be covered by a panel. The picture is shifted so the thing you are working on sits in the middle of what is still visible.
+  const inset = { x: 0, y: 0, gx: 0, gy: 0 };
+  function applyView(force) { const w = canvas.clientWidth, h = canvas.clientHeight, dx = inset.gx - inset.x, dy = inset.gy - inset.y; if (!force && Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return false; inset.x += dx * (force ? 1 : 0.18); inset.y += dy * (force ? 1 : 0.18);
+    if (Math.abs(inset.x) < 0.5 && Math.abs(inset.y) < 0.5 && Math.abs(inset.gx) < 0.5 && Math.abs(inset.gy) < 0.5) camera.clearViewOffset(); else camera.setViewOffset(w, h, -inset.x, inset.y, w, h); camera.updateProjectionMatrix(); return true; }
+  function setInset(l, t, r, b) { inset.gx = (l - r) / 2; inset.gy = (b - t) / 2; }
   window.addEventListener('resize', resize); resize();
 
   const v = new THREE.Vector3();
@@ -123,7 +128,7 @@ export function createRoom(canvas, hooks = {}) {
   function update(dt, st) {
     tAcc += dt; frames++;
     if (fly) { fly.t = Math.min(1, fly.t + dt / 0.9); const k = fly.t * fly.t * (3 - 2 * fly.t); camera.position.lerpVectors(fly.c0, fly.c1, k); controls.target.lerpVectors(fly.t0, fly.t1, k); if (fly.t >= 1) fly = null; }
-    controls.update();
+    applyView(false); controls.update();
     const s = st || idle; patient.update(s, tAcc); machine.update(s);
     const on = !!(s.mask || s.ett); circuit.visible = on; parked.visible = !on; cables.visible = !!s.monitors;
     const sig = `${on}|${!!s.ett}|${!!s.monitors}|${!!s.draped}|${!!s.taped}`; if (sig !== last) { last = sig; shadowsDirty = true; }
@@ -134,5 +139,5 @@ export function createRoom(canvas, hooks = {}) {
     // drop to a cheaper pipeline if this device cannot keep up
     if (frames > 40 && dt < 0.5) { slow = slow * 0.96 + (dt > 0.04 ? 1 : 0) * 0.04; if (slow > 0.7 && quality > 0) { quality--; slow = 0; frames = 0; resize(); } }
   }
-  return { update, flyTo, project, screenBox, resize, stations, camera, controls, setPatient: def => patient.setBuild(def), get quality() { return quality; }, debug: { renderer, scene, patient, machine } };
+  return { update, flyTo, project, screenBox, setInset, resize, stations, camera, controls, setPatient: def => patient.setBuild(def), get quality() { return quality; }, debug: { renderer, scene, patient, machine } };
 }
