@@ -34,6 +34,15 @@ const RANGE = {
 };
 const GROUPS = [['Induction', ['midazolam', 'fentanyl', 'lidocaine', 'propofol', 'rocuronium', 'succinylcholine']], ['Emergency drawer', ['phenylephrine', 'ephedrine', 'glycopyrrolate', 'atropine']], ['Other', ['cefazolin', 'ondansetron', 'dexamethasone']]];
 
+// Patient complications. Each one is scripted to appear at the point in an induction where it really happens.
+const COMPS = {
+  spasm: { name: 'Laryngospasm after induction', what: 'The vocal cords clamped shut in a light plane of anesthesia, so no air could move in either direction.',
+    teach: 'Stepwise: tight mask seal with 100% oxygen, jaw thrust with firm pressure behind the ear lobes and steady pressure on the bag; deepen with propofol (about 0.25–0.8 mg/kg); if it persists or saturation falls, succinylcholine (about 0.1–0.5 mg/kg IV to break it, a full dose if you are going to intubate).' },
+  cantvent: { name: 'Difficult mask ventilation', what: 'Once asleep, the upper airway collapsed and a one-hand mask hold could not open it.',
+    teach: 'Escalate fast: reposition, oral airway, two-hand jaw thrust, then a supraglottic airway. If you still cannot ventilate, wake the patient or move down the difficult airway algorithm.' },
+  eso: { name: 'Tube in the esophagus', what: 'The first tube went into the esophagus instead of the trachea. The only reliable sign was the missing CO2 trace.',
+    teach: 'After every intubation: CO2 on the capnograph for several breaths, breath sounds on both sides, chest rise. No CO2 means the tube is in the esophagus until proven otherwise. Take it out and ventilate by mask.' },
+};
 // ---------------------------------------------------------------- state
 let S = null, room = null, token = 0;
 const pick = { pt: PATIENTS[0], mode: 'guided' };
@@ -49,7 +58,8 @@ function newCase(def, mode, opts) {
   Object.assign(sim, { airway: 'none', mode: 'bag', apl: 0, vapDial: 0, o2Flow: 0, airFlow: 0, n2oFlow: 0, standby: true, spo2: 97, peep: 0, tv: 0.5, rr: 12 });
   sim.lung = { o2: 0.145, n2o: 0, n2: 0.805, co2: 0.05, agent: 0 }; sim.insp = air(); sim.exp = air(); sim.body.agent = 0; sim.pt.vo2 = def.vo2 || 0.25;
   S = { def, mode, opts, pt: new Patient(def), speed: 1, ev: {}, log: [], flags: {}, maskOn: false, jaw: false, opa: false, intubated: null, cuff: false, attempts: 0, failed: 0,
-    mvBreaths: 0, tubeBreaths: 0, br: { lo: 0, up: false, pk: 0 }, lastBreathT: -99, minSpo2: 100, over: false, busy: null, fault: null, snap: {}, bigDose: [], tubeSize: null, autoBag: false, say: '', tofSeen: null, station: null };
+    mvBreaths: 0, tubeBreaths: 0, br: { lo: 0, up: false, pk: 0 }, lastBreathT: -99, minSpo2: 100, over: false, busy: null, fault: null, snap: {}, bigDose: [], tubeSize: null, autoBag: false, say: '', tofSeen: null, station: null, lma: false, sq: 0, sqPrev: false, sq0: 0, ventT: 0, comp: null };
+  const cid = mode === 'demo' ? 'none' : opts.comp === 'random' ? Object.keys(COMPS)[Math.floor(Math.random() * 3)] : opts.comp; if (COMPS[cid]) S.comp = { id: cid, t0: null, active: false, endAt: null };
   $('caseName').textContent = `${def.name} · ${def.age} ${def.sex} · ${def.proc}`;
   document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', b.dataset.s === '1'));
   $('feed').innerHTML = ''; $('debrief').hidden = true; $('start').hidden = true; $('caption').hidden = true; closePanel(); closeMachine();
@@ -64,21 +74,44 @@ const has = name => S.ev[name] != null;
 
 // ---------------------------------------------------------------- per-step case logic
 function applyAirway() {
-  sim.airway = S.intubated ? S.intubated : S.maskOn ? 'mask' : 'none';
-  sim.airLeak = S.intubated ? (S.cuff ? 0 : 0.004) : S.maskOn ? 0.002 : 0;
-  sim.upperR = (!S.intubated && !S.pt.conscious && !(S.jaw || S.opa)) ? 70 : 0;
-  sim.standby = !(S.maskOn || S.intubated);
+  const c = S.comp, on = c && c.active && !S.intubated;
+  sim.airway = S.intubated ? S.intubated : (S.maskOn || S.lma) ? 'mask' : 'none';
+  sim.airLeak = S.intubated ? (S.cuff ? 0 : 0.004) : S.lma ? 0.001 : S.maskOn ? 0.002 : 0;
+  let r = (!S.intubated && !S.pt.conscious && !(S.jaw || S.opa || S.lma)) ? 70 : 0;
+  if (on && c.id === 'cantvent') r = S.lma ? 0 : (S.jaw && S.opa) ? 6 : (S.jaw || S.opa) ? 400 : 900;
+  if (on && c.id === 'spasm') r = 6000;
+  sim.upperR = r;
+  sim.standby = !(S.maskOn || S.lma || S.intubated);
+}
+function stepComp(dt) {
+  const c = S.comp, pt = S.pt; if (sim.squeeze && !S.sqPrev) S.sq++; S.sqPrev = sim.squeeze; if (S.intubated && sim.mode === 'vent') S.ventT += dt;
+  if (!c) return;
+  if (c.id === 'spasm') {
+    if (c.t0 == null && S.locAt != null && sim.t > S.locAt + 14 && !S.intubated && pt.block < 0.3) { c.t0 = sim.t; c.ptT0 = pt.t; c.active = true; mark('spasm'); say('A high-pitched crow, then silence. Chest and belly see-saw but no air moves, and the CO2 trace has gone flat.', 'bad'); }
+    if (!c.active) return;
+    if (has('larson') && S.jaw && S.maskOn && sim.apl >= 10 && sim.o2Flow >= 6) mark('cpap');
+    if (c.breakAt == null) { const sum = k => pt.given.filter(x => x.drug === k && x.t >= c.ptT0).reduce((a, x) => a + x.amount, 0);
+      if (sum('succinylcholine') >= 0.1 * S.def.wt) { c.breakAt = sim.t + 35; c.by = 'succinylcholine'; } else if (sum('propofol') >= 0.2 * S.def.wt) { c.breakAt = sim.t + 20; c.by = 'more propofol'; } }
+    if ((c.breakAt != null && sim.t >= c.breakAt) || pt.block >= 0.6 || S.intubated) { c.active = false; c.endAt = sim.t; c.ptEnd = pt.t; c.by = c.by || 'the paralytic'; say('The cords relax. Air moves again and CO2 is back on the capnograph.', 'good'); }
+    else if (!c.told && has('larson') && sim.t > S.ev.larson + 12) { c.told = true; say('Still no air movement. Pressure alone is not breaking it.', 'bad'); }
+  }
+  if (c.id === 'cantvent') {
+    if (c.t0 == null && S.locAt != null && !S.intubated) { c.t0 = sim.t; c.active = true; c.sqA = S.sq; }
+    if (c.active && c.toldAt == null && S.sq - c.sqA >= 2 && !has('mv')) { c.toldAt = sim.t; mark('cantvent'); say('The bag is stiff, the chest barely moves and there is no CO2. You cannot ventilate like this.', 'bad'); }
+    if (c.active && S.intubated) { c.active = false; c.endAt = sim.t; }
+  }
 }
 function onBreath(vol) {
   if (sim.airway === 'none') return;
   S.lastBreathT = sim.t;
   if (sim.airway === 'mask' && S.pt.drive < 0.05 && !S.pt.conscious && vol > 0.2) { S.mvBreaths++; if (S.mvBreaths >= 2 && mark('mv')) say('Chest rises and the capnograph shows CO2: you can ventilate this patient.', 'good'); }
   if (sim.airway === 'ett') S.tubeBreaths++;
+  if (sim.airway === 'mask' && vol > 0.2 && S.comp && S.comp.id === 'eso' && S.comp.endAt != null) S.comp.reox = true;
 }
 function tick(dt) {
   const pt = S.pt;
   if (S.autoBag) sim.squeeze = (sim.t % 5) < 1.2;
-  applyAirway(); pt.step(dt, sim); sim.step(dt);
+  stepComp(dt); applyAirway(); pt.step(dt, sim); sim.step(dt);
   const V = sim.pt.V, b = S.br; b.lo = Math.min(b.lo, V);
   if (!b.up && V > b.lo + 0.18) { b.up = true; b.pk = V; } else if (b.up) { if (V > b.pk) b.pk = V; if (V < b.pk - 0.13) { b.up = false; onBreath(b.pk - b.lo); b.lo = V; } }
   S.minSpo2 = Math.min(S.minSpo2, sim.spo2);
@@ -87,7 +120,7 @@ function tick(dt) {
   if (pt.macFrac >= 0.5) mark('volatile');
   if (pt.fascT > 0 && !S.flags.fasc) { S.flags.fasc = true; say('Fasciculations ripple from the face down to the feet.'); }
   if (pt.block > 0.5 && pt.conscious && !S.flags.awake) { S.flags.awake = true; pt.stim = Math.max(pt.stim, 0.9); say('Heart rate and pressure are climbing. The patient is paralysed but not asleep.', 'bad'); }
-  if (S.intubated && sim.mode === 'vent' && mark('vent')) { S.incisionAt = sim.t + 150; say("Surgeon: 'Prepping now. Incision in about two minutes. Antibiotic in?'"); }
+  if (S.intubated === 'ett' && sim.mode === 'vent' && mark('vent')) { S.incisionAt = sim.t + 150; say("Surgeon: 'Prepping now. Incision in about two minutes. Antibiotic in?'"); }
   if (S.incisionAt && sim.t >= S.incisionAt && mark('incision')) { pt.surg = 0.4; S.endAt = sim.t + 100; S.snap.abxBeforeIncision = has('d_cefazolin'); say("Surgeon: 'Incision.'"); }
   if (S.opts.fault && has('vent') && !S.fault && sim.t > S.ev.vent + 60) { const pool = FAULTS.filter(f => !['o2sensor', 'ett', 'crossover'].includes(f.id)); const f = pool[Math.floor(Math.random() * pool.length)]; f.apply(sim); S.fault = { f, t0: sim.t }; }
   if (S.fault && S.fault.fixedAt == null && sim.t > S.fault.t0 + 3 && S.fault.f.fixed(sim)) { S.fault.fixedAt = sim.t; say('Machine problem fixed: ' + S.fault.f.name.toLowerCase() + '.', 'good'); }
@@ -108,7 +141,7 @@ const A = {
   position() { mark('position'); S.ramped = true; say(S.def.ramp ? 'Ramped: ear level with the sternal notch. This will help both the view and the oxygen reserve.' : 'Head on the pillow in the sniffing position.'); },
   monitors() { if (has('monitors')) return; busy('Applying pulse oximeter, ECG and blood pressure cuff…', 14, () => { mark('monitors'); S.pt.nibp.on = true; say('Monitors on. First blood pressure is cycling.'); }); },
   nibp() { if (!has('monitors')) return say('The cuff is not on yet.'); S.pt.cycleNibp(); say('Blood pressure cuff inflating…'); },
-  mask() { if (S.intubated) return; S.maskOn = !S.maskOn; if (S.maskOn) { mark('mask'); S.snap.o2AtMask = sim.o2Flow; say(sim.o2Flow < 5 ? 'Mask on, but the bag is barely filling. Check the oxygen flow on the machine.' : 'Mask on with a tight seal. "Take normal, deep breaths."'); } else say('Mask off.'); },
+  mask() { if (S.intubated) return; if (S.lma) return say('Take the supraglottic airway out first.'); S.maskOn = !S.maskOn; if (S.maskOn) { mark('mask'); S.snap.o2AtMask = sim.o2Flow; say(sim.o2Flow < 5 ? 'Mask on, but the bag is barely filling. Check the oxygen flow on the machine.' : 'Mask on with a tight seal. "Take normal, deep breaths."'); } else say('Mask off.'); },
   jaw() { S.jaw = !S.jaw; say(S.jaw ? 'Jaw lifted forward, mask held with a firm seal.' : 'Released the jaw lift.'); },
   opa() { if (S.pt.conscious) return say('The patient is awake and gags on the oral airway. Take it out.', 'bad'); S.opa = true; mark('opa'); say('Oral airway in. The tongue is off the back of the throat.'); },
   loc() { const pt = S.pt; if (pt.conscious) say(pt.Ce.propofol > 0.2 ? 'Drowsy, but the eyes open when you call the name.' : `"I'm still awake."`); else { mark('locCheck'); say('No response to voice, no lash reflex. The patient is breathing ' + (pt.drive > 0.05 ? 'shallowly.' : 'not at all: apneic.')); } },
@@ -117,16 +150,28 @@ const A = {
   intubate() {
     const pt = S.pt; if (S.intubated) return;
     if (pt.conscious) { S.failed++; mark('intubAttempt'); return say('The patient is awake, gags and pushes your hand away.', 'bad'); }
-    S.attempts++; mark('intubAttempt'); S.snap.tofAtAttempt = S.snap.tofAtAttempt == null ? pt.tof : S.snap.tofAtAttempt; S.maskOn = false; pt.stim = 1;
+    S.attempts++; mark('intubAttempt'); S.snap.tofAtAttempt = S.snap.tofAtAttempt == null ? pt.tof : S.snap.tofAtAttempt; S.maskOn = false; S.lma = false; pt.stim = 1;
     busy('Laryngoscopy…', 22, () => {
       if (pt.tof > 1) { S.failed++; return say('The cords are moving and the patient coughs against the blade. Attempt abandoned. Mask ventilate.', 'bad'); }
       if (S.def.ramp && !S.ramped) { S.failed++; return say('Poor view: only the tip of the epiglottis. Could not pass the tube. Mask ventilate and improve the position.', 'bad'); }
+      const c = S.comp; S.sq0 = S.sq; S.ventT = 0;
+      if (c && c.id === 'eso' && c.t0 == null) { c.t0 = sim.t; c.active = true; S.intubated = 'eso'; S.cuff = false; S.tubeBreaths = 0; mark('esoIntub'); return say('Only part of the cords in view. The tube goes in by feel, 22 cm at the teeth. Circuit attached.'); }
       S.intubated = 'ett'; S.cuff = false; S.tubeBreaths = 0; mark('intub'); say('Tube through the cords, 22 cm at the teeth. Circuit attached.', 'good');
     });
   },
   cuff() { if (!S.intubated) return; S.cuff = true; mark('cuff'); say('Cuff inflated until the leak stops.'); },
-  confirm() { if (!S.intubated) return; if (S.tubeBreaths < 2) return say('Give a couple of breaths first, then look for CO2, listen to both sides and watch the chest.'); mark('confirm'); say('CO2 waveform on every breath, breath sounds equal on both sides, chest rising.', 'good'); },
+  confirm() { if (!S.intubated) return; const tried = S.tubeBreaths >= 2 || S.sq - S.sq0 >= 2 || S.ventT > 10; if (!tried) return say('Give a couple of breaths first, then look for CO2, listen to both sides and watch the chest.');
+    if (S.intubated === 'eso') { mark('esoSeen'); return say('No CO2 on the capnograph. No breath sounds over either lung, gurgling over the stomach, and the chest is not rising. The tube is in the esophagus.', 'bad'); }
+    if (S.tubeBreaths < 2) return say('Give a couple of breaths first, then look for CO2, listen to both sides and watch the chest.'); mark('confirm'); say('CO2 waveform on every breath, breath sounds equal on both sides, chest rising.', 'good'); },
   secure() { if (!S.intubated) return; mark('secure'); say('Tube taped at 22 cm.'); },
+  extubate() { if (!S.intubated) return; const was = S.intubated; S.intubated = null; S.cuff = false; S.maskOn = true; sim.mode = 'bag';
+    if (was === 'eso') { const c = S.comp; c.active = false; c.endAt = sim.t; mark('esoOut'); say('Tube out. Mask back on with 100% oxygen. Ventilate before you try again.', 'good'); }
+    else { S.flags.pulledGood = true; say('You removed a tube that was in the trachea. Mask back on.', 'bad'); } },
+  help() { if (mark('help')) say('You call for help. A second provider is on the way with the difficult airway cart.'); },
+  larson() { if (S.intubated) return; if (S.pt.conscious) return say('The patient is awake. Not now.'); if (!S.maskOn) return say('Put the mask on first.'); S.jaw = true; mark('larson'); const ok = sim.apl >= 10 && sim.o2Flow >= 6;
+    say(ok ? 'Firm pressure in the notch behind both ear lobes, jaw forward, tight seal, steady pressure held on the bag with 100% oxygen.' : sim.apl < 10 ? 'Jaw forward and mask sealed, but the APL valve is open so the bag holds no pressure. Close it to 20–30 cmH2O.' : 'Jaw forward and mask sealed, but the oxygen flow is too low to keep the bag full.'); },
+  lma() { if (S.intubated) return; if (S.pt.conscious) return say('The patient is awake and gags. Not yet.', 'bad'); if (S.lma) { S.lma = false; S.maskOn = true; return say('Supraglottic airway removed. Mask back on.'); }
+    S.lma = true; S.maskOn = false; mark('lma'); const c = S.comp; say(c && c.active && c.id === 'spasm' ? 'The supraglottic airway seats well, but the cords are shut beneath it. Still no air movement.' : 'Supraglottic airway seated, cuff inflated, circuit attached. Squeeze the bag.'); },
   suction() { mark('suction'); say('Suction on, tubing occluded: strong pull. Yankauer within reach.'); },
   scope() { mark('scope'); say('Laryngoscope light is bright. Blade locked on the handle.'); },
   tube(size) { S.tubeSize = size; mark('tubeReady'); say(`Size ${size} tube with stylet, cuff tested, syringe attached. A half size smaller is beside it.`); },
@@ -166,9 +211,10 @@ function renderPanel() {
       btn(d.ramp ? 'Position: build a ramp under the shoulders and head' : 'Position: sniffing position', 'position', has('position')), btn('Apply monitors: pulse oximeter, ECG, blood pressure cuff', 'monitors', has('monitors'))]);
     const hold = el('button', 'hold', 'Hold to squeeze the bag'); const set = v => { if (S && !S.over) { sim.squeeze = v; hold.classList.toggle('down', v); } };
     hold.onpointerdown = e => { e.preventDefault(); hold.setPointerCapture(e.pointerId); set(true); }; hold.onpointerup = hold.onpointercancel = () => set(false);
-    sec('Mask and breathing', [!S.intubated && btn(S.maskOn ? 'Take the mask off' : 'Place the mask with a tight seal', 'mask', false), !S.intubated && btn(S.jaw ? 'Release jaw lift' : 'Jaw lift and two-hand mask seal', 'jaw', S.jaw), !S.intubated && btn('Insert an oral airway', 'opa', S.opa),
+    sec('Mask and breathing', [!S.intubated && !S.lma && btn(S.maskOn ? 'Take the mask off' : 'Place the mask with a tight seal', 'mask', false), !S.intubated && btn(S.jaw ? 'Release jaw lift' : 'Jaw lift and two-hand mask seal', 'jaw', S.jaw), !S.intubated && btn('Insert an oral airway', 'opa', S.opa),
       btn('Check response: voice and lash reflex', 'loc', has('locCheck')), btn('Tape the eyes', 'tape', has('tape')), hold, el('div', 'note', `Last breath: ${sim.standby ? '--' : Math.round(sim.m.tve * 1000) + ' mL'} · peak ${sim.standby ? '--' : Math.round(sim.m.ppeak)} cmH2O · APL ${sim.apl === 0 ? 'open' : sim.apl + ' cmH2O'} · end-tidal O2 ${sim.standby ? '--' : Math.round(sim.m.eto2 || 0) + '%'}`)]);
-    sec('Intubation', [btn('Check train-of-four', 'tof', false), !S.intubated && btn('Laryngoscopy and intubate', 'intubate', false), S.intubated && btn('Inflate the cuff', 'cuff', S.cuff), S.intubated && btn('Confirm placement: CO2, breath sounds, chest rise', 'confirm', has('confirm')), S.intubated && btn('Secure the tube', 'secure', has('secure'))]);
+    sec('Intubation', [btn('Check train-of-four', 'tof', false), !S.intubated && btn('Laryngoscopy and intubate', 'intubate', false), S.intubated && btn('Inflate the cuff', 'cuff', S.cuff), S.intubated && btn('Confirm placement: CO2, breath sounds, chest rise', 'confirm', has('confirm')), S.intubated && btn('Secure the tube', 'secure', has('secure')), S.intubated && btn('Take the tube out', 'extubate', false)]);
+    sec('If it goes wrong', [btn('Call for help', 'help', has('help')), !S.intubated && btn('Jaw thrust behind the ear lobes with steady pressure on the bag', 'larson', false), !S.intubated && btn(S.lma ? 'Remove the supraglottic airway' : 'Insert a supraglottic airway (rescue)', 'lma', S.lma)]);
     sec('Blood pressure cuff', [btn('Cycle the cuff now', 'nibp', false)]);
     const iw = el('div', 'acts'); iw.style.gridTemplateColumns = 'repeat(3, 1fr)'; [[60, 'Every 1 min'], [150, 'Every 2.5 min'], [300, 'Every 5 min']].forEach(([s, l]) => { const b = el('button', pt.nibp.interval === s ? 'done' : '', l); b.onclick = () => { pt.nibp.interval = s; mark('nibpFast'); renderPanel(); }; iw.appendChild(b); }); body.appendChild(iw);
     void awake;
@@ -200,6 +246,24 @@ function hint() {
   const pt = S.pt, e = S.ev, ibw = pt.ibw, tvk = sim.tv * 1000 / ibw, fgf = sim.o2Flow + sim.airFlow + sim.n2oFlow, nmb = has('d_rocuronium') || has('d_succinylcholine');
   const H = (st, t, why) => ({ st, t, why });
   if (S.fault && S.fault.fixedAt == null) return H('machine', 'Something is wrong with the machine. Read the alarms, protect the patient, find it and fix it.', 'Open the machine and use Troubleshoot for hands-on fixes.');
+  const c = S.comp, w = S.def.wt;
+  if (c && c.id === 'spasm' && c.active) {
+    if (!has('help')) return H('patient', 'Laryngospasm. Call for help.', 'The cords have clamped shut. You have the oxygen you stored during preoxygenation and nothing more.');
+    if (!has('cpap')) return sim.apl < 10 || sim.o2Flow < 6 ? H('machine', 'At the machine: 100% oxygen at 10 L/min and close the APL valve to 20–30.', 'You need pressure in the bag to push against the cords.') : H('patient', 'Mask on tight, jaw thrust with firm pressure behind the ear lobes, steady pressure on the bag.', 'This breaks many spasms without drugs.');
+    if (c.breakAt == null) return H('drugs', `Not breaking. Deepen: propofol ${Math.round(0.25 * w / 5) * 5}–${Math.round(0.8 * w / 5) * 5} mg. If saturation is falling: succinylcholine ${Math.round(0.1 * w)}–${Math.round(0.5 * w)} mg.`, 'Do not wait for the saturation to fall before you escalate.');
+    return H('patient', 'Hold the seal and the pressure. The drug needs a few seconds.', '');
+  }
+  if (c && c.id === 'cantvent' && c.active && c.toldAt != null && !has('mv')) {
+    if (!has('help')) return H('patient', 'You cannot ventilate. Call for help.', 'The patient is asleep, not breathing, and you have not paralysed yet. You can still wake them.');
+    if (!S.opa && !S.lma) return H('patient', 'Insert an oral airway.', 'It lifts the tongue off the back of the throat.');
+    if (!S.jaw && !S.lma) return H('patient', 'Two-hand jaw thrust with a tight seal.', '');
+    if (sim.apl < 12) return H('machine', 'At the machine: close the APL valve to about 20 cmH2O.', '');
+    return H('patient', 'Squeeze the bag and watch for chest rise and CO2.', 'Still nothing? Insert a supraglottic airway.');
+  }
+  if (c && c.id === 'eso') {
+    if (S.intubated === 'eso' && has('esoSeen')) return H('patient', 'Take the tube out now and ventilate by mask with 100% oxygen.', 'No CO2 after several breaths means the tube is not in the trachea. Do not wait for the saturation to fall.');
+    if (!S.intubated && c.endAt != null && !c.reox && !has('intub')) return H('patient', 'Ventilate by mask until the chest rises and CO2 returns. Then try again.', 'Re-oxygenate between attempts.');
+  }
   if (has('monitors') && pt.nibp.map != null && pt.nibp.map < 65 && pt.Ce.phenylephrine < 30 && pt.Ce.ephedrine < 3) return H('drugs', 'Blood pressure is low. Treat it: phenylephrine 50–100 mcg or ephedrine 5–10 mg.', 'A mean pressure under 65 starves the heart, brain and kidneys.');
   if (has('d_propofol') && has('monitors') && !has('incision') && pt.nibp.interval > 60 && pt.nibp.measuring < 0 && pt.t - pt.nibp.last > 70) return H('patient', 'Cycle the blood pressure cuff, or set it to every minute during induction.', 'Pressure often falls in the minutes after propofol. A cuff on a slow cycle will not show you.');
   if (!has('chart')) return H('chart', 'Read the chart.', 'Weight, allergies and the airway exam drive every dose and every plan.');
@@ -221,6 +285,8 @@ function hint() {
     if (!has('locCheck')) return H('patient', 'Check the patient is asleep: voice and lash reflex. Tape the eyes.', '');
     if (!has('mv') && !nmb) { if (sim.apl < 12) return H('machine', 'At the machine: close the APL valve to about 20 cmH2O so the bag can push gas into the lungs.', ''); return H('patient', 'Lift the jaw and squeeze the bag. Prove you can ventilate before you paralyse.', 'If you cannot ventilate, you can still wake the patient up. After the paralytic you cannot.'); }
     if (!nmb) return H('drugs', 'Give the paralytic: rocuronium (or succinylcholine).', '');
+    const lastN = Math.max(-1, ...pt.given.filter(x => x.drug === 'rocuronium' || x.drug === 'succinylcholine').map(x => x.t));
+    if (nmb && pt.tof === 4 && pt.t - lastN > 200) return H('drugs', 'All four twitches are present: there is no working paralytic on board. Give an intubating dose of rocuronium (0.6–1.2 mg/kg).', '');
     if (pt.tof > 0) return H('patient', `Keep ventilating and check the train-of-four until it reads 0 of 4.${S.tofSeen ? ' Last: ' + S.tofSeen.n + ' of 4.' : ''}`, 'Intubating before full relaxation risks coughing, trauma and a failed attempt.');
     if (!S.maskOn && S.failed) return H('patient', 'Put the mask back on and ventilate before you try again.', '');
     return H('patient', 'Intubate.', '');
@@ -284,7 +350,9 @@ function score() {
   const e = S.ev, pt = S.pt, d = S.def, items = [], t = k => e[k], firstDrug = Math.min(...['d_midazolam', 'd_fentanyl', 'd_lidocaine', 'd_propofol'].map(k => e[k] == null ? Infinity : e[k]));
   const before = (a, bT) => e[a] != null && e[a] <= bT; const prop = S.snap.first_propofol, tN = Math.min(e.d_rocuronium == null ? Infinity : e.d_rocuronium, e.d_succinylcholine == null ? Infinity : e.d_succinylcholine);
   const add = (label, pts, got, note, crit) => items.push({ label, pts, got: clamp(got, 0, pts), note: got >= pts ? '' : note, crit: !!crit && got <= 0 });
-  const doseItem = (drug, label, pts, needed) => { const g = pt.given.filter(x => x.drug === drug); if (!g.length) return add(label, pts, 0, needed ? 'Not given.' : 'Not given (optional, but usual).', false); const rg = range(drug), dr = DRUGS[drug], first = g[0].amount, tot = g.reduce((a, x) => a + x.amount, 0), ok = first >= rg.lo * 0.97 && tot <= rg.hi * 1.03;
+  const c = S.comp, sLo = range('succinylcholine').lo * 0.97;
+  const rescue = x => c && c.id === 'spasm' && c.ptT0 != null && x.t >= c.ptT0 && x.t <= (c.ptEnd == null ? Infinity : c.ptEnd) && (x.drug === 'propofol' || (x.drug === 'succinylcholine' && x.amount < sLo));
+  const doseItem = (drug, label, pts, needed) => { const g = pt.given.filter(x => x.drug === drug && !rescue(x)); if (!g.length) return add(label, pts, 0, needed ? 'Not given.' : 'Not given (optional, but usual).', false); const rg = range(drug), dr = DRUGS[drug], first = g[0].amount, tot = g.reduce((a, x) => a + x.amount, 0), ok = first >= rg.lo * 0.97 && tot <= rg.hi * 1.03;
     add(label, pts, ok ? pts : pts * 0.4, `You gave ${tot} ${dr.unit}${g.length > 1 ? ' in ' + g.length + ' doses' : ''}. Expected ${Math.round(rg.lo * 10) / 10}–${Math.round(rg.hi * 10) / 10} ${dr.unit}` + (rg.perKg ? ` (${rg.r[0]}–${rg.r[1]} ${dr.unit}/kg × ${Math.round(rg.w)} kg${pt.obese ? ' dosing weight' : ''}).` : '.')); };
   add('Read the chart first', 2, before('chart', firstDrug) ? 2 : 0, 'Open the chart before you give anything.');
   add('Identified the patient against the ID band', 4, before('id', firstDrug) ? 4 : 0, 'Check name and date of birth before any drug.', true);
@@ -300,7 +368,8 @@ function score() {
   if (has('d_fentanyl') && has('d_propofol') && e.d_fentanyl > e.d_propofol) items[items.length - 1].note += ' Give it before the propofol so it is working by laryngoscopy.';
   doseItem('propofol', 'Induction dose (propofol)', 7, true); if (!has('d_propofol')) items[items.length - 1].crit = true;
   add('Checked the patient was asleep; eyes taped', 3, (before('locCheck', tN) ? 2 : 0) + (has('tape') ? 1 : 0), 'Confirm loss of response before the paralytic, and protect the eyes.');
-  add('Proved mask ventilation before the paralytic', 8, tN === Infinity ? (has('mv') ? 8 : 0) : before('mv', tN) ? 8 : 0, 'You paralysed before showing you could ventilate. If mask ventilation had failed, there was no way back.', true);
+  const nmbRescue = c && c.id === 'spasm' && c.t0 != null && tN !== Infinity && tN >= c.t0 && tN <= (c.endAt == null ? Infinity : c.endAt) + 1;
+  add('Proved mask ventilation before the paralytic', 8, nmbRescue ? 8 : tN === Infinity ? (has('mv') ? 8 : 0) : before('mv', tN) ? 8 : 0, tN === Infinity ? 'Mask ventilation was never shown to work.' : 'You paralysed before showing you could ventilate. If mask ventilation had failed, there was no way back.', true);
   if (has('d_succinylcholine') && !has('d_rocuronium')) doseItem('succinylcholine', 'Paralytic dose', 4, true); else doseItem('rocuronium', 'Paralytic dose', 4, true);
   add('Waited for full relaxation before laryngoscopy', 5, !has('intubAttempt') ? 0 : (before('tof0', e.intubAttempt) ? 5 : S.snap.tofAtAttempt === 0 ? 2.5 : 0), S.snap.tofAtAttempt === 0 ? 'The patient was relaxed, but you did not check the train-of-four first.' : `Train-of-four was ${S.snap.tofAtAttempt == null ? 'never checked' : S.snap.tofAtAttempt + ' of 4'} at your first attempt.`);
   add('Intubated on the first attempt', 4, !has('intub') ? 0 : S.failed === 0 ? 4 : 1.5, has('intub') ? `${S.failed} failed attempt${S.failed === 1 ? '' : 's'} first.` : 'The airway was never secured.', !has('intub'));
@@ -315,6 +384,22 @@ function score() {
   add('Oxygen saturation kept safe', 8, S.minSpo2 >= 94 ? 8 : S.minSpo2 >= 90 ? 4 : 0, `Lowest SpO2 was ${Math.round(S.minSpo2)}%.`, true);
   const abx = pt.given.find(x => x.drug === 'cefazolin'), ar = range('cefazolin');
   add('Antibiotic before incision', 3, !abx ? 0 : (S.snap.abxBeforeIncision === false ? 1 : (abx.amount === ar.lo ? 3 : 2)), abx ? `Cefazolin ${ar.lo / 1000} g is the dose for this patient, within 60 minutes before incision.` : 'No antibiotic was given.');
+  if (c && c.t0 != null) { const T = COMPS[c.id].teach, end = c.endAt == null ? Infinity : c.endAt, dt = c.endAt == null ? null : c.endAt - c.t0;
+    if (c.id === 'spasm') {
+      add('Laryngospasm: called for help', 2, has('help') && e.help <= end ? 2 : has('help') ? 1 : 0, 'Call early. You may need a second pair of hands within seconds.');
+      add('Laryngospasm: oxygen, jaw thrust and steady pressure first', 4, has('cpap') && e.cpap <= end ? 4 : has('larson') ? 2 : 0, 'First move: tight seal, jaw thrust with firm pressure behind the ear lobes, APL closed to 20–30, 100% oxygen.');
+      add('Laryngospasm: broken quickly', 8, dt == null ? 0 : dt <= 90 ? 8 : dt <= 180 ? 5 : 2, (dt == null ? 'It was never broken. ' : `Broken after ${Math.round(dt)} s with ${c.by}. `) + T, true);
+    }
+    if (c.id === 'cantvent' && (c.toldAt != null || has('mv'))) { const mt = !has('mv') ? null : c.toldAt == null ? 0 : e.mv - c.toldAt;
+      add('Difficult mask ventilation: called for help', 2, c.toldAt == null ? 2 : has('help') && (!has('mv') || e.help <= e.mv) ? 2 : has('help') ? 1 : 0, 'Call as soon as the first breaths fail.');
+      add('Difficult mask ventilation: opened the airway and ventilated', 8, mt == null ? (has('intub') ? 2 : 0) : mt <= 75 ? 8 : mt <= 150 ? 5 : 2, (mt == null ? 'Ventilation was never established by mask or supraglottic airway. ' : `Ventilating ${Math.round(mt)} s after the first failed breaths. `) + T, true);
+    }
+    if (c.id === 'eso') {
+      add('Esophageal intubation: recognised and tube removed', 10, dt == null ? 0 : dt <= 60 ? 10 : dt <= 120 ? 7 : dt <= 240 ? 4 : 2, (dt == null ? 'The tube was never removed. ' : `Tube removed after ${Math.round(dt)} s. `) + T, true);
+      add('Esophageal intubation: re-oxygenated by mask before the second attempt', 3, c.reox ? 3 : 0, 'Ventilate with 100% oxygen between attempts. Do not go straight back in.');
+    }
+  }
+  if (S.flags.pulledGood) items.push({ label: 'Removed a correctly placed tube', pts: 0, got: -5, note: 'CO2 was there on every breath. Check before you pull.', crit: false });
   if (S.fault) { const dt = S.fault.fixedAt == null ? null : S.fault.fixedAt - S.fault.t0; add('Machine fault found and fixed: ' + S.fault.f.name, 8, dt == null ? 0 : dt < 90 ? 8 : 5, dt == null ? 'Not fixed. ' + S.fault.f.teach : `Fixed after ${Math.round(dt)} s. ` + S.fault.f.teach); }
   if (S.bigDose.length) items.push({ label: 'Dose far above the usual range', pts: 0, got: -5, note: S.bigDose.map(b => `${DRUGS[b.drug].name} ${b.amount} ${DRUGS[b.drug].unit}`).join(', ') + '. Check for a tenfold error before you push.', crit: false });
   if (sim.arrested) items.push({ label: 'Patient arrested', pts: 0, got: -20, note: 'Prolonged hypoxia led to cardiac arrest.', crit: true });
@@ -329,7 +414,8 @@ function finish() {
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   $('debriefCard').innerHTML = `<div class="grade ${r.pass ? 'pass' : 'fail'}"><div class="g">${r.letter}</div><div><h2>${r.pass ? 'Pass' : 'Not yet'} · ${r.pct}%</h2><p>${S.def.name}, ${S.def.proc.toLowerCase()}${S.mode === 'demo' ? ' · demonstration run' : S.mode === 'exam' ? ' · exam mode' : ' · guided mode'}</p><p>${r.crits.length ? 'Critical steps missed: ' + r.crits.map(c => c.label.toLowerCase()).join('; ') + '.' : r.pass ? 'No critical steps missed.' : 'No critical steps missed, but 80% is the pass mark.'}</p></div></div>
   <div class="stats">${stat(Math.round(S.minSpo2) + '%', 'lowest SpO2')}${stat(Math.round(pt.minMap), 'lowest mean pressure')}${stat(e.intub != null && e.d_propofol != null ? fmtT(e.intub - e.d_propofol) : '--', 'propofol to tube')}${stat(fmtT(sim.t), 'case time')}</div>
-  ${lost.length ? '<h3>What to do differently</h3><ol class="improve">' + lost.slice(0, 6).map(i => `<li class="${i.crit ? 'crit' : ''}"><b>${i.label}.</b> ${i.note}</li>`).join('') + '</ol>' : '<h3>Clean run</h3><p>Nothing to fix. Try exam mode, a harder patient, or add a machine fault.</p>'}
+  ${S.comp && S.comp.t0 != null ? `<h3>The complication: ${COMPS[S.comp.id].name.toLowerCase()}</h3><p>${COMPS[S.comp.id].what} ${COMPS[S.comp.id].teach}</p>` : ''}
+  ${lost.length ? '<h3>What to do differently</h3><ol class="improve">' + lost.slice(0, 6).map(i => `<li class="${i.crit ? 'crit' : ''}"><b>${i.label}.</b> ${i.note}</li>`).join('') + '</ol>' : '<h3>Clean run</h3><p>Nothing to fix. Try exam mode, a harder patient, a complication or a machine fault.</p>'}
   <h3>Score sheet</h3><table class="sc">${r.items.map(i => `<tr class="${i.got >= i.pts && i.pts > 0 ? 'ok' : i.got > 0 ? 'part' : 'miss'}"><td>${i.got >= i.pts && i.pts > 0 ? '✓' : i.got > 0 ? '◐' : '✗'}</td><td>${i.label}${i.note ? '<small>' + i.note + '</small>' : ''}</td><td>${r1(i.got)} / ${i.pts}</td></tr>`).join('')}</table>
   <h3>Timeline</h3><div class="tl">${S.log.map(l => `<div class="${l.cls || ''}">${fmtT(l.t)} · ${l.text}</div>`).join('')}</div>
   <div class="row"><button class="primary big" id="again">Run it again</button><button id="change">Change patient or mode</button></div>
@@ -343,7 +429,7 @@ function showStart() {
   PATIENTS.forEach(p => { let best = 0; try { best = +localStorage.getItem('orsim-best-' + p.id) || 0; } catch (x) { /* storage unavailable */ } const b = el('button', p === pick.pt ? 'on' : '', `<b>${p.name}</b><span>${p.age} ${p.sex}, ${p.wt} kg. ${p.blurb}${best ? ' Best: ' + best + '%.' : ''}</span>`); b.onclick = () => { pick.pt = p; showStart(); }; w.appendChild(b); });
 }
 document.querySelectorAll('#modePick button').forEach(b => b.onclick = () => { pick.mode = b.dataset.m; document.querySelectorAll('#modePick button').forEach(x => x.classList.toggle('on', x === b)); $('go').textContent = pick.mode === 'demo' ? 'Watch the demo' : 'Start case'; });
-const begin = mode => newCase(pick.pt, mode || pick.mode, { machine: $('machPick').value, fault: $('faultOpt').checked });
+const begin = mode => newCase(pick.pt, mode || pick.mode, { machine: $('machPick').value, fault: $('faultOpt').checked, comp: $('compPick').value });
 $('go').onclick = () => begin();
 $('startTour').onclick = () => { begin('guided'); startTour(); };
 $('menuBtn').onclick = showStart; $('finishBtn').onclick = () => { if (S && !S.over) finish(); };
@@ -431,13 +517,13 @@ function frame(ts) {
     }
   }
   if (room) {
-    const st = S ? { breath: clamp(sim.pt.V / 0.6, 0, 1.3), monitors: has('monitors'), mask: S.maskOn, ett: !!S.intubated, eyesOpen: S.pt.conscious, taped: has('tape'), bag: clamp(sim.res / 3, 0.1, 1) * (sim.squeeze ? 0.6 : 1), bellows: sim.mode === 'vent' ? clamp(sim.res / 1.5, 0, 1) : 1, absorbent: sim.f.absorbent, draped: has('incision'), drawScreens } : null;
+    const st = S ? { breath: clamp(sim.pt.V / 0.6, 0, 1.3), monitors: has('monitors'), mask: S.maskOn, ett: !!S.intubated || S.lma, eyesOpen: S.pt.conscious, taped: has('tape'), bag: clamp(sim.res / 3, 0.1, 1) * (sim.squeeze ? 0.6 : 1), bellows: sim.mode === 'vent' ? clamp(sim.res / 1.5, 0, 1) : 1, absorbent: sim.f.absorbent, draped: has('incision'), drawScreens } : null;
     room.update(dtReal, st);
     for (const id in labels) { const p = room.project(id); const l = labels[id]; l.style.display = p.visible && !document.body.classList.contains('at-machine') ? '' : 'none'; l.style.left = p.x + 'px'; l.style.top = p.y + 'px'; }
   }
   requestAnimationFrame(frame);
 }
 // advance(): step the case synchronously (used by automated checks; independent of the frame clock)
-window.__orapp = { get S() { return S; }, act, openStation, finish, score, begin, PATIENTS, advance(sec) { for (let i = 0; i < sec / 0.02 && S && !S.over; i++) { tick(0.02); hud.record(0.02); } } };
+window.__orapp = { get S() { return S; }, act, openStation, finish, score, begin, hint, PATIENTS, COMPS, advance(sec) { for (let i = 0; i < sec / 0.02 && S && !S.over; i++) { tick(0.02); hud.record(0.02); } } };
 showStart();
 requestAnimationFrame(frame);

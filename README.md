@@ -4,6 +4,7 @@ A browser operating room for practising anesthesia induction. You act as the ane
 
 - `index.html` — 3D operating room and case flow
 - `machine.html` — machine-only trainer (checkout and fault drills)
+- Optional patient complications: laryngospasm after induction, difficult mask ventilation, esophageal intubation (start screen)
 - `engine.js`, `patient.js` — breathing-circuit and patient models (`node test/engine.test.js`)
 - `or3d.js`, `orscene.js`, `ormach3d.js`, `orpatient.js`, `orkit.js`, `ortex.js` — the room, built in code with generated surface textures
 
