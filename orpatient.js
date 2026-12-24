@@ -72,15 +72,32 @@ export function buildPatient(K, P, hooks = {}) {
     hm.scale.setScalar(s); hm.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0)));
     const nose = new THREE.Vector3(p.getX(ni), p.getY(ni), p.getZ(ni)).multiplyScalar(s).applyQuaternion(hm.quaternion); hm.position.copy(NOSE).sub(nose);
     const crownX = hm.position.x - s * bb.max.y, occY = hm.position.y + s * zMin;
+    // Open-mouth shape for the intubated patient: the lower lip and chin drop away from the lip line so the tube passes between the lips.
+    { if (!geo.attributes.normal) geo.computeVertexNormals(); const nr = geo.attributes.normal, base = p.array.slice(), open = p.array.slice(), sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+      for (let i = 0; i < p.count; i++) { const dx = (hm.position.x - s * p.getY(i) - NOSE.x) * 1000, dy = (hm.position.y + s * p.getZ(i) - NOSE.y) * 1000, z = (hm.position.z - s * p.getX(i)) * 1000;
+        if (Math.abs(z) > 22 || dx < 21 || dx > 54 || dy < -42) continue; const f = Math.pow(1 - (z / 22) ** 2, 2), line = 31 + 1.6 * (z / 18) ** 2;
+        let lower = dx > line; if (Math.abs(dx - line) < 1.3) lower = nr.getY(i) > 0;
+        const sx = lower ? 7.5 * f * (1 - sm(line, 52, dx)) : -1.6 * f * sm(21, line, dx), sy = lower ? -2.6 * f * (1 - sm(line, 52, dx)) : 0;
+        open[i * 3 + 1] -= sx / 1000 / s; open[i * 3 + 2] += sy / 1000 / s; }
+      mouth = { attr: p, base, open, isOpen: false }; headMesh = hm; g.updateMatrixWorld(true); }
     { const c = 0.006, x0 = -1.15, z0 = -0.4, nx = 130, nz = 134, h = new Float32Array(nx * nz); for (let i = 0; i < p.count; i++) { const wx = hm.position.x - s * p.getY(i), wy = hm.position.y + s * p.getZ(i) - P, wz = hm.position.z - s * p.getX(i), a = Math.round((wx - x0) / c), b = Math.round((wz - z0) / c); if (a >= 0 && b >= 0 && a < nx && b < nz && wy > h[b * nx + a]) h[b * nx + a] = wy; }
-      const d = new Float32Array(h); for (let b = 1; b < nz - 1; b++) for (let a = 1; a < nx - 1; a++) { let m = 0; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) m = Math.max(m, h[(b + v) * nx + a + u]); d[b * nx + a] = m; } scan = { c, x0, z0, nx, nz, h: d }; buildCloth(); buildTapes(); drape.visible = screen.visible = drapeKit.visible; } ring.position.y = occY - 0.012; addCap(crownX, occY);
+      const d = new Float32Array(h); for (let b = 1; b < nz - 1; b++) for (let a = 1; a < nx - 1; a++) { let m = 0; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) m = Math.max(m, h[(b + v) * nx + a + u]); d[b * nx + a] = m; } scan = { c, x0, z0, nx, nz, h: d }; buildCloth(); buildTapes(); buildMask(); drape.visible = screen.visible = drapeKit.visible; } ring.position.y = occY - 0.012; addCap(crownX, occY);
     api.headInfo = { s, crownX, occY, chestX: hm.position.x - s * bb.min.y, bb: { min: bb.min.toArray(), max: bb.max.toArray() }, nose: [p.getX(ni), p.getY(ni), p.getZ(ni)] }; hooks.changed && hooks.changed();
   }, undefined, () => { fallbackHead(); hooks.changed && hooks.changed(); });
-  const tapeM = M(0xf4f1e6, { roughness: 0.8, side: THREE.DoubleSide }), eyeTape = new THREE.Group(), tubeTape = new THREE.Group(); eyeTape.userData.dyn = tubeTape.userData.dyn = true; eyeTape.visible = false; g.add(eyeTape);
-  // a strip of tape laid on the face along z at a given x, following the scan surface
-  const strip = (parent, x, z0, z1, w, lift = 0.0012) => { const n = 14, geo = new THREE.PlaneGeometry(w, 1, 1, n), q = geo.attributes.position; for (let i = 0; i < q.count; i++) { const t = q.getY(i) + 0.5, z = z0 + (z1 - z0) * t, xx = x + q.getX(i), h = scanH(xx, z); q.setXYZ(i, xx, (h > 0.02 ? P + h : NOSE.y - 0.05) + lift, z); } geo.computeVertexNormals(); return mesh(geo, tapeM, 0, 0, 0, parent, { shadow: false }); };
-  const buildTapes = () => { eyeTape.clear(); tubeTape.clear(); for (const s of [1, -1]) { strip(eyeTape, NOSE.x - 0.05, s * 0.014, s * 0.056, 0.02); strip(tubeTape, NOSE.x + 0.047, s * 0.008, s * 0.058, 0.015); strip(tubeTape, NOSE.x + 0.031, s * 0.014, s * 0.056, 0.011); } };
-
+  const tapeM = M(0xe9e4d6, { roughness: 0.92, side: THREE.DoubleSide }), eyeTape = new THREE.Group(), tubeTape = new THREE.Group(); eyeTape.userData.dyn = tubeTape.userData.dyn = true; eyeTape.visible = false; g.add(eyeTape);
+  // Tape is laid on the real face surface (found by casting straight down onto the head), so it hugs the skin and stops where the face falls away.
+  let mouth = null, headMesh = null; const rc = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0), ro = new THREE.Vector3(); rc.far = 0.25;
+  const faceY = (x, z) => { if (headMesh) { rc.set(ro.set(x, NOSE.y + 0.09, z), dn); const hit = rc.intersectObject(headMesh, false)[0]; return hit ? hit.point.y : -1; } const h = scanH(x, z); return h > 0.02 ? P + h : -1; };
+  const strip = (parent, x, z0, z1, w, lift = 0.0009) => { const n = 18, pos = [], idx = []; let prev = null, k = 0;
+    for (let i = 0; i <= n; i++) { const z = z0 + (z1 - z0) * i / n, yc = faceY(x, z); if (yc < NOSE.y - 0.062 || (prev != null && prev - yc > 0.011)) break; prev = yc; let ya = faceY(x - w / 2, z), yb = faceY(x + w / 2, z); if (ya < yc - 0.012) ya = yc; if (yb < yc - 0.012) yb = yc;
+      pos.push(x - w / 2, ya + lift, z, x + w / 2, yb + lift, z); if (k) idx.push(k * 2 - 2, k * 2 - 1, k * 2, k * 2 - 1, k * 2 + 1, k * 2); k++; }
+    if (k < 2) return null; const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals(); return mesh(geo, tapeM, 0, 0, 0, parent, { shadow: false }); };
+  const setMouth = on => { if (!mouth || mouth.isOpen === on) return; mouth.attr.array.set(on ? mouth.open : mouth.base); mouth.attr.needsUpdate = true; mouth.isOpen = on; };
+  const buildTapes = () => { eyeTape.clear(); tubeTape.clear(); if (headMesh) headMesh.updateMatrixWorld(true);
+    for (const s of [1, -1]) strip(eyeTape, NOSE.x - 0.05, s * 0.018, s * 0.044, 0.015, 0.0006);
+    const was = mouth && mouth.isOpen; setMouth(true);
+    for (const s of [1, -1]) { strip(tubeTape, NOSE.x + 0.0225, s * 0.001, s * 0.05, 0.0105); strip(tubeTape, NOSE.x + 0.0475, s * 0.001, s * 0.042, 0.0105); }
+    setMouth(!!was); };
   // ---- arms out on the boards, palms up
   const hand = (s) => { const h = new THREE.Group(); box(0.082, 0.026, 0.095, skinM, 0, 0, s * 0.05, h, 0.012);
     for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.0205, L = [0.044, 0.048, 0.045, 0.036][i], z1 = 0.097 + L; limb([x, 0.002, s * 0.095], [x, 0.012, s * z1], 0.0098, 0.0088, skinM, h); limb([x, 0.012, s * z1], [x, 0.032, s * (z1 + 0.042)], 0.0088, 0.0072, skinM, h); }
@@ -97,18 +114,33 @@ export function buildPatient(K, P, hooks = {}) {
   const ivSite = new THREE.Vector3(-0.7, P + 0.068, 0.62); box(0.045, 0.003, 0.055, mats.vinylClear, ivSite.x, ivSite.y - 0.002, ivSite.z, g, 0.001); cylZ(0.004, 0.03, M(0xe58fb0, { roughness: 0.4 }), ivSite.x, ivSite.y + 0.003, ivSite.z + 0.02, g, 8);
   // ---- face mask
   const maskG = new THREE.Group(); maskG.userData.dyn = true; maskG.visible = false; maskG.position.copy(NOSE); g.add(maskG);
-  { const cu = new THREE.Group(); cu.position.set(0.024, -0.024, 0); cu.scale.set(1.3, 1, 0.98); maskG.add(cu); torus(0.039, 0.0135, mats.cushion, 0, 0, 0, cu).rotation.x = Math.PI / 2;
-    const d = mesh(new THREE.SphereGeometry(0.044, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), mats.clear, 0.024, -0.016, 0, maskG); d.scale.set(1.24, 1.0, 0.94);
+  const maskFlat = new THREE.Group(); maskG.add(maskFlat);
+  { const cu = new THREE.Group(); cu.position.set(0.024, -0.024, 0); cu.scale.set(1.3, 1, 0.98); maskFlat.add(cu); torus(0.039, 0.0135, mats.cushion, 0, 0, 0, cu).rotation.x = Math.PI / 2;
+    const d = mesh(new THREE.SphereGeometry(0.044, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), mats.clear, 0.024, -0.016, 0, maskFlat); d.scale.set(1.24, 1.0, 0.94);
     cyl(0.0125, 0.014, 0.036, mats.vinylClear, 0.025, 0.046, 0, maskG, 20); const hk = torus(0.021, 0.0022, mats.shell2, 0.025, 0.036, 0, maskG); hk.rotation.x = Math.PI / 2; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.78; sph(0.0035, mats.shell2, 0.025 + Math.cos(a) * 0.024, 0.036, Math.sin(a) * 0.024, maskG); } }
+  // Once the scanned head is in, the mask is rebuilt to fit it: a cushion that follows the face from the bridge of the nose to the chin crease, and a clear shell up to the collar.
+  const buildMask = () => { maskG.remove(maskFlat); const n = 44, ring = [], cx = NOSE.x + 0.011;
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, c = Math.cos(a), x = cx + 0.042 * c, z = 0.036 * Math.sin(a) * (1 + 0.2 * c); let y = faceY(x, z); if (y < NOSE.y - 0.07) y = NOSE.y - 0.045; ring.push(new THREE.Vector3(x, y, z)); }
+    for (let k = 0; k < 3; k++) { const ys = ring.map((q, i) => (ring[(i + n - 1) % n].y + q.y * 2 + ring[(i + 1) % n].y) / 4); ring.forEach((q, i) => { q.y = Math.max(q.y, ys[i]); }); }
+    ring.forEach(q => { q.y += 0.0072; q.sub(NOSE); });
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ring, true), 88, 0.0105, 12, true), mats.cushion, 0, 0, 0, maskG);
+    const rows = 8, pos = [], idx = [], top = [0.025, 0.031];
+    for (let r = 0; r <= rows; r++) { const t = r / rows, up = Math.sin(t * Math.PI / 2), inw = 1 - Math.cos(t * Math.PI / 2); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, q = ring[i], tx = top[0] + 0.0135 * Math.cos(a), tz = 0.0135 * Math.sin(a), y0 = q.y + 0.005; pos.push(q.x + (tx - q.x) * inw, y0 + (top[1] - y0) * up, q.z + (tz - q.z) * inw); } }
+    for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) { const a = r * n + i, b = r * n + (i + 1) % n; idx.push(a, a + n, b, b, a + n, b + n); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals(); mesh(geo, mats.clear, 0, 0, 0, maskG, { shadow: false }); };
   // ---- endotracheal tube, taped
   const ettG = new THREE.Group(); ettG.userData.dyn = true; ettG.visible = false; ettG.position.copy(NOSE); g.add(ettG);
-  { tube([[0.05, -0.03, 0.004], [0.049, -0.005, 0.004], [0.04, 0.03, 0.002], [0.027, 0.05, 0]], 0.0052, mats.vinylClear, ettG, { radial: 12 }); tube([[0.05, -0.03, 0.004], [0.049, -0.005, 0.004], [0.04, 0.03, 0.002], [0.027, 0.05, 0]], 0.0012, M(0x2a5fb0), ettG, { radial: 5 });
+  { const path = [[0.0348, -0.04, 0], [0.0348, -0.02, 0], [0.0342, -0.004, 0], [0.032, 0.02, 0], [0.028, 0.04, 0], [0.0255, 0.052, 0]];
+    tube(path, 0.0051, mats.vinylClear, ettG, { radial: 14 }); tube(path.map(q => [q[0] + 0.0046, q[1], q[2]]), 0.0009, M(0x2a5fb0), ettG, { radial: 5 });
     cyl(0.0078, 0.0062, 0.022, M(0x7fb7e6, { roughness: 0.3 }), 0.025, 0.057, 0, ettG, 16); tubeTape.position.copy(NOSE).negate(); ettG.add(tubeTape);
-    tube([[0.05, -0.02, 0.006], [0.07, -0.03, 0.04], [0.1, -0.07, 0.07], [0.14, -0.1, 0.075]], 0.0011, mats.vinylClear, ettG, { radial: 5 }); const pb = sph(0.008, M(0x7fb7e6, { roughness: 0.3 }), 0.146, -0.1, 0.075, ettG); pb.scale.set(1.6, 0.6, 1); }
+    // dark mouth behind the parted lips, tape wrapped round the tube at the lips, pilot line and balloon lying on the cheek side
+    const cav = sph(1, M(0x180809, { roughness: 0.9 }), 0.0348, -0.0235, 0, ettG, { shadow: false }); cav.scale.set(0.0075, 0.0042, 0.0185);
+    cyl(0.0057, 0.0057, 0.011, tapeM, 0.0345, -0.0095, 0, ettG, 14);
+    tube([[0.0375, -0.004, 0.005], [0.037, -0.004, 0.02], [0.033, -0.016, 0.032], [0.03, -0.0225, 0.037]], 0.0011, mats.vinylClear, ettG, { radial: 5 }); const pb = sph(0.0075, M(0x7fb7e6, { roughness: 0.3 }), 0.029, -0.0235, 0.042, ettG); pb.scale.set(1, 0.55, 1.5); pb.rotation.x = 0.5; }
 
   const api = { group: g, NOSE, CONN, ivSite, arms, P, headInfo: null,
     setBuild(def) { const bmi = def.wt / ((def.ht / 100) ** 2); B.belly = THREE.MathUtils.clamp(0.72 + (bmi - 18) * 0.036, 0.85, 1.75); B.wide = THREE.MathUtils.clamp(0.9 + (bmi - 20) * 0.012, 0.94, 1.18); buildCloth(); drape.visible = screen.visible = drapeKit.visible; hooks.changed && hooks.changed(); },
-    update(st, t) { breathe(gown, st.breath); if (blanket.visible) breathe(blanket, st.breath); mon.visible = !!st.monitors; led.visible = Math.sin(t * 9) > -0.3; maskG.visible = !!st.mask && !st.ett; ettG.visible = !!st.ett; eyeTape.visible = !!st.taped;
+    update(st, t) { breathe(gown, st.breath); if (blanket.visible) breathe(blanket, st.breath); mon.visible = !!st.monitors; led.visible = Math.sin(t * 9) > -0.3; maskG.visible = !!st.mask && !st.ett; ettG.visible = !!st.ett; eyeTape.visible = !!st.taped; if (mouth && mouth.isOpen !== !!st.ett) { setMouth(!!st.ett); hooks.changed && hooks.changed(); }
       const d = !!st.draped; if (drape.visible !== d) { drape.visible = screen.visible = drapeKit.visible = d; blanket.visible = strap.visible = !d; hooks.changed && hooks.changed(); } },
   };
   return api;

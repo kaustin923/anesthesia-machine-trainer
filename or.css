@@ -39,7 +39,7 @@ button.on { background: var(--acc); border-color: var(--acc); color: #062033; fo
 #feed { margin-top: 6px; font-size: 14.5px; } #feed div { display: inline-block; background: rgba(12, 18, 22, .85); border-radius: 8px; padding: 3px 10px; margin: 2px; } #feed div.bad { color: #ffb0b0; border: 1px solid #7d2c2c; } #feed div.good { color: #b6f2cd; }
 
 #panel { position: fixed; top: 54px; left: 10px; bottom: 66px; width: 400px; background: var(--pan); border: 1px solid var(--line); border-radius: 12px; z-index: 7; display: flex; flex-direction: column; backdrop-filter: blur(6px); }
-#panel[hidden], #machineWrap[hidden], .modal[hidden], #busy[hidden], #spot[hidden], #tip[hidden], #caption[hidden], #fixList[hidden] { display: none; }
+#panel[hidden], #machineWrap[hidden], .modal[hidden], #busy[hidden], #spot[hidden], #tip[hidden], #tourShield[hidden], #caption[hidden], #fixList[hidden] { display: none; }
 .ph { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 6px; } .ph h2 { margin: 0; font-size: 21px; }
 #panelBody { overflow-y: auto; padding: 4px 12px 14px; flex: 1; -webkit-overflow-scrolling: touch; }
 #panelBody h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--mut); margin: 14px 0 6px; }
@@ -82,6 +82,8 @@ table.sc .ok td:first-child { color: var(--ok); } table.sc .part td:first-child 
 .tl { font-size: 14px; color: #b8c6cf; max-height: 180px; overflow-y: auto; background: #10161b; border-radius: 8px; padding: 8px 10px; } .tl div.bad { color: #ffb0b0; }
 
 #spot { position: fixed; z-index: 30; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(3, 6, 8, .78), 0 0 0 3px var(--warn); pointer-events: none; transition: all .35s ease; }
+#spot.none { box-shadow: 0 0 0 9999px rgba(3, 6, 8, .78); }
+#tourShield { position: fixed; inset: 0; z-index: 29; }
 #tip { position: fixed; z-index: 31; width: min(340px, calc(100vw - 24px)); background: #fff; color: #10202b; border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 40px #000a; }
 #tip h4 { margin: 0 0 4px; font-size: 18px; } #tip p { margin: 0; font-size: 15.5px; } #tip .row { margin-top: 10px; } #tip #tipN { flex: 1; color: #5b6b76; font-size: 13px; } #tip button { color: #10202b; background: #e7edf1; border-color: #cbd6dd; } #tip button.primary { background: #1f6fb0; color: #fff; }
 #caption { position: fixed; z-index: 15; left: 50%; bottom: 120px; transform: translateX(-50%); width: min(680px, calc(100vw - 20px)); background: rgba(255, 255, 255, .97); color: #10202b; border-radius: 12px; padding: 10px 16px; font-size: 17px; box-shadow: 0 10px 40px #000a; } #caption b { display: block; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: #1f6fb0; }

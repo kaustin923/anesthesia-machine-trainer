@@ -451,29 +451,51 @@ try {
 
 // ---------------------------------------------------------------- tour (spotlight walkthrough)
 const TOUR = [
-  [null, 'Welcome to the operating room', 'You are the anesthesia provider. Your job: get this patient safely asleep, secure the airway, and keep them stable until the surgeon cuts. Drag to look around the room.'],
+  [null, 'Welcome to the operating room', 'You are the anesthesia provider. Your job: get this patient safely asleep, secure the airway, and keep them stable until the surgeon cuts. After the tour, drag to look around the room.'],
   ['#dock', 'Five stations', 'Chart, patient, drug cart, airway cart and anesthesia machine. Tap a station here, or tap the object itself in the room.'],
   ['lab:chart', 'Start at the chart', 'Weight, height, allergies, history and the airway exam. You will need them for every dose and for the ventilator.'],
   ['lab:patient', 'The patient', 'Everything you do with your hands: identify, apply monitors, hold the mask, squeeze the bag, check the twitches, intubate.'],
   ['lab:drugs', 'The drug cart', 'Type the dose you have calculated. The syringe volume comes from the concentration on the label. Nothing stops you giving the wrong dose, just like real life.'],
+  ['lab:airway', 'The airway cart', 'Suction, laryngoscope and tubes. Check them and pick a tube size before the first drug goes in.'],
   ['lab:machine', 'The anesthesia machine', 'Oxygen flow, the bag and APL valve, the ventilator and the vaporizer. It is the full machine simulator, connected to this patient.'],
   ['#hud', 'The monitor', 'Heart rate, saturation, blood pressure, CO2 and twitches. It stays blank until you put the monitors on. The cuff only updates when it cycles.'],
   ['#speed', 'Time', 'The case runs in real time. Speed it up while you preoxygenate or wait for the paralytic.'],
   ['#coach', 'Guided mode', 'The yellow box tells you the next step and why. Exam mode hides it.'],
   ['#finishBtn', 'Your grade', 'The case ends shortly after incision, or when you press this. You get a score, pass or fail, and a list of what to do differently.'],
 ];
-let tourI = -1;
-function startTour() { tourI = 0; showTour(); }
-function showTour() {
-  const sp = $('spot'), tip = $('tip'); if (tourI < 0 || tourI >= TOUR.length) { sp.hidden = true; tip.hidden = true; tourI = -1; return; }
-  const [sel, title, text] = TOUR[tourI]; let target = !sel ? null : sel.startsWith('lab:') ? labels[sel.slice(4)] : document.querySelector(sel);
-  if (sel && sel.startsWith('lab:') && room) room.flyTo(null);
-  $('tipT').textContent = title; $('tipP').textContent = text; $('tipN').textContent = (tourI + 1) + ' of ' + TOUR.length; $('tipNext').textContent = tourI === TOUR.length - 1 ? 'Start' : 'Next'; tip.hidden = false; sp.hidden = false;
-  const r = target && target.getBoundingClientRect().width ? target.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0, bottom: innerHeight / 2 };
-  const pad = target ? 8 : 0; Object.assign(sp.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' });
-  const tw = tip.offsetWidth, th = tip.offsetHeight; let x = clamp(r.left + r.width / 2 - tw / 2, 12, innerWidth - tw - 12), y = r.bottom + 16; if (y + th > innerHeight - 10) y = r.top - th - 16; if (y < 10) y = innerHeight / 2 - th / 2; tip.style.left = x + 'px'; tip.style.top = y + 'px';
+let tourI = -1, tourDir = 1;
+function startTour() { closePanel(); closeMachine(); if (room) room.flyTo(null); tourI = 0; tourDir = 1; showTour(); }
+// Where a tour step points. Station steps light up the object in the room (label plus the space under it);
+// if that is off screen or hidden they fall back to the station's button in the bar.
+function tourRect(sel) {
+  if (!sel) return null;
+  const box = n => { if (!n) return null; const r = n.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.right > 4 && r.bottom > 4 && r.left < innerWidth - 4 && r.top < innerHeight - 4 ? r : null; };
+  if (sel.startsWith('lab:')) { const id = sel.slice(4), sb = room && room.screenBox && !document.body.classList.contains('at-machine') ? room.screenBox(id) : null;
+    if (sb) { const L = Math.max(6, sb.left - 10), T = Math.max(48, sb.top - 34), R = Math.min(innerWidth - 6, sb.right + 10), B = Math.min(innerHeight - 6, sb.bottom + 10), full = (sb.right - sb.left) * (sb.bottom - sb.top);
+      if (R - L > 60 && B - T > 60 && (R - L) * (B - T) > full * 0.45) return { left: L, top: T, width: R - L, height: B - T }; }
+    const b = box(document.querySelector(`#dock button[data-st="${id}"]`)); return b ? { left: b.left - 6, top: b.top - 6, width: b.width + 12, height: b.height + 12 } : null; }
+  const r = box(document.querySelector(sel)); return r ? { left: r.left - 8, top: r.top - 8, width: r.width + 16, height: r.height + 16 } : null;
 }
-$('tipNext').onclick = () => { tourI++; showTour(); }; $('tipSkip').onclick = () => { tourI = -1; showTour(); };
+function placeTour() {
+  if (tourI < 0) return; const sp = $('spot'), tip = $('tip'), r = tourRect(TOUR[tourI][0]);
+  sp.classList.toggle('none', !r); const q = r || { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+  Object.assign(sp.style, { left: q.left + 'px', top: q.top + 'px', width: q.width + 'px', height: q.height + 'px' });
+  const tw = tip.offsetWidth, th = tip.offsetHeight; let x, y;
+  if (!r) { x = innerWidth / 2 - tw / 2; y = innerHeight / 2 - th / 2; }
+  else { x = clamp(q.left + q.width / 2 - tw / 2, 12, innerWidth - tw - 12); y = q.top + q.height + 14; if (y + th > innerHeight - 10) y = q.top - th - 14;
+    if (y < 10) { y = clamp(q.top + q.height / 2 - th / 2, 10, innerHeight - th - 10); x = q.left + q.width + 14; if (x + tw > innerWidth - 10) x = q.left - tw - 14; x = clamp(x, 10, innerWidth - tw - 10); } }
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function showTour() {
+  const sp = $('spot'), tip = $('tip'), sh = $('tourShield');
+  // skip a step whose target is not on screen (for example the hint box in exam mode)
+  while (tourI >= 0 && tourI < TOUR.length && TOUR[tourI][0] && !tourRect(TOUR[tourI][0])) tourI += tourDir;
+  if (tourI < 0 || tourI >= TOUR.length) { sp.hidden = true; tip.hidden = true; sh.hidden = true; tourI = -1; return; }
+  const [, title, text] = TOUR[tourI];
+  $('tipT').textContent = title; $('tipP').textContent = text; $('tipN').textContent = (tourI + 1) + ' of ' + TOUR.length; $('tipNext').textContent = tourI === TOUR.length - 1 ? 'Start' : 'Next'; tip.hidden = false; sp.hidden = false; sh.hidden = false;
+  placeTour();
+}
+$('tipNext').onclick = () => { tourDir = 1; tourI++; showTour(); }; $('tipSkip').onclick = () => { tourI = -1; showTour(); };
 
 // ---------------------------------------------------------------- demo (the case done for you, with narration)
 async function runDemo() {
@@ -516,6 +538,7 @@ function frame(ts) {
       if (S.station === 'patient' && ts - refreshT > 1000 && !sim.squeeze && document.activeElement.tagName !== 'INPUT') { refreshT = ts; renderPanel(); }
     }
   }
+  if (tourI >= 0) placeTour();
   if (room) {
     const st = S ? { breath: clamp(sim.pt.V / 0.6, 0, 1.3), monitors: has('monitors'), mask: S.maskOn, ett: !!S.intubated || S.lma, eyesOpen: S.pt.conscious, taped: has('tape'), bag: clamp(sim.res / 3, 0.1, 1) * (sim.squeeze ? 0.6 : 1), bellows: sim.mode === 'vent' ? clamp(sim.res / 1.5, 0, 1) : 1, absorbent: sim.f.absorbent, draped: has('incision'), drawScreens } : null;
     room.update(dtReal, st);

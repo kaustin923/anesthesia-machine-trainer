@@ -34,12 +34,12 @@ export function createRoom(canvas, hooks = {}) {
   buildShell(K, scene, { W, D, H });
   const table = buildTable(K, P); K.bake(table); scene.add(table);
   const patient = buildPatient(K, P, { changed: dirty });
-  station('patient', patient.group, [-0.8, P + 0.52, 0], [-1.72, 1.78, -0.78], [-0.74, P + 0.14, 0.02]);
+  station('patient', patient.group, [-0.6, P + 0.3, 0], [-1.02, 1.72, -0.62], [-0.66, 1.08, 0.1]);
   scene.add(K.bake(buildIV(K, patient.ivSite)));
 
   // ---------------- anesthesia workstation and its connections ----------------
   const machine = buildMachine(K), mc = machine.group; mc.position.set(-1.95, 0, 0.92); mc.rotation.y = 2.7;
-  station('machine', mc, [-1.95, 2.02, 0.92], [-1.3, 1.55, -0.5], [-1.97, 1.15, 0.9]);
+  station('machine', mc, [-1.95, 1.22, 0.92], [-1.3, 1.55, -0.5], [-1.97, 1.15, 0.9]);
   mc.updateMatrixWorld(true); const mw = v => v.clone().applyMatrix4(mc.matrixWorld), front = new THREE.Vector3(Math.sin(2.7), 0, Math.cos(2.7));
   const boom = buildBoom(K, scene, H, -2.5, 1.85);
   { const g = new THREE.Group(); scene.add(g); [mats.o2, mats.air, mats.n2o, mats.vac].forEach((m, i) => { const a = mw(machine.rear[i]), b = boom.outs[i]; K.tube([a, a.clone().addScaledVector(front, -0.14).add(new THREE.Vector3(0, -0.22, 0)), new THREE.Vector3((a.x + b.x) / 2 - 0.1, 1.15 + i * 0.05, (a.z + b.z) / 2 + 0.25), new THREE.Vector3(b.x, b.y - 0.35, b.z + 0.12), b], 0.009, m, g, { seg: 60 }); }); K.bake(g); }
@@ -61,9 +61,9 @@ export function createRoom(canvas, hooks = {}) {
 
   // ---------------- carts and stations around the head of the table ----------------
   const carts = buildCarts(K);
-  carts.dc.position.set(-2.32, 0, -0.9); carts.dc.rotation.y = 0.7; station('drugs', carts.dc, [-2.32, 1.3, -0.9], [-1.55, 1.78, 0.02], [-2.3, 0.93, -0.88]);
-  carts.ac.position.set(-1.3, 0, -1.5); carts.ac.rotation.y = 0.12; station('airway', carts.ac, [-1.3, 1.62, -1.5], [-1.22, 1.72, -0.5], [-1.28, 0.93, -1.5]);
-  carts.ch.position.set(-2.78, 0, 0.0); carts.ch.rotation.y = 1.36; station('chart', carts.ch, [-2.78, 1.72, 0.0], [-1.82, 1.5, 0.18], [-2.78, 1.3, 0.0]);
+  carts.dc.position.set(-2.32, 0, -0.9); carts.dc.rotation.y = 0.7; station('drugs', carts.dc, [-2.32, 1.02, -0.9], [-1.55, 1.78, 0.02], [-2.3, 0.93, -0.88]);
+  carts.ac.position.set(-1.3, 0, -1.5); carts.ac.rotation.y = 0.12; station('airway', carts.ac, [-1.3, 1.0, -1.5], [-1.22, 1.72, -0.5], [-1.28, 0.93, -1.5]);
+  carts.ch.position.set(-2.78, 0, 0.0); carts.ch.rotation.y = 1.36; station('chart', carts.ch, [-2.78, 1.45, 0.0], [-1.82, 1.5, 0.18], [-2.78, 1.3, 0.0]);
   carts.stool.position.set(-1.6, 0, 0.05); scene.add(K.bake(carts.stool));
   buildSurgSide(K, scene);
 
@@ -90,7 +90,7 @@ export function createRoom(canvas, hooks = {}) {
   if (quality === 2) buildComposer();
 
   // ---------------- camera ----------------
-  const home = { cam: v3(-3.3, 2.3, -2.25), target: v3(-0.95, 0.95, 0.2) };
+  const home = { cam: v3(-3.95, 2.85, -3.0), target: v3(-1.25, 0.8, 0.0) };
   camera.position.copy(home.cam); controls.target.copy(home.target);
   let fly = null;
   function flyTo(id) { const s = id && stations[id] ? stations[id] : home; fly = { t: 0, c0: camera.position.clone(), t0: controls.target.clone(), c1: s.cam.clone(), t1: s.target.clone() }; }
@@ -109,6 +109,14 @@ export function createRoom(canvas, hooks = {}) {
   const v = new THREE.Vector3();
   function project(id) { const s = stations[id]; v.copy(s.anchor).project(camera); return { x: (v.x + 1) / 2 * canvas.clientWidth, y: (1 - v.y) / 2 * canvas.clientHeight, visible: v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 }; }
 
+  // Screen-space rectangle that encloses a station's visible parts (used by the tour spotlight).
+  const boxes = {}, tb = new THREE.Box3();
+  function screenBox(id) { const s = stations[id]; if (!s) return null;
+    if (!boxes[id]) { const b = new THREE.Box3(); s.group.updateWorldMatrix(true, true); const walk = o => { if (!o.visible) return; if (o.isMesh && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); b.union(tb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } o.children.forEach(walk); }; walk(s.group); boxes[id] = b; }
+    const b = boxes[id], w = canvas.clientWidth, h = canvas.clientHeight; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < 8; i++) { v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).project(camera); if (v.z > 1) return null; const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    return { left: x0, top: y0, right: x1, bottom: y1 }; }
+
   // st: { breath 0..1, monitors, mask, ett, eyesOpen, taped, bag 0..1, bellows 0..1, absorbent 0..1, draped, drawScreens(gMachine, gMonitor, w, h) }
   let tAcc = 0, scrT = 9, frames = 0, slow = 0, envPasses = 0, last = '';
   const idle = { breath: 0, bag: 1, bellows: 1, absorbent: 1 };
@@ -126,5 +134,5 @@ export function createRoom(canvas, hooks = {}) {
     // drop to a cheaper pipeline if this device cannot keep up
     if (frames > 40 && dt < 0.5) { slow = slow * 0.96 + (dt > 0.04 ? 1 : 0) * 0.04; if (slow > 0.7 && quality > 0) { quality--; slow = 0; frames = 0; resize(); } }
   }
-  return { update, flyTo, project, resize, stations, camera, controls, setPatient: def => patient.setBuild(def), get quality() { return quality; }, debug: { renderer, scene, patient, machine } };
+  return { update, flyTo, project, screenBox, resize, stations, camera, controls, setPatient: def => patient.setBuild(def), get quality() { return quality; }, debug: { renderer, scene, patient, machine } };
 }
