@@ -108,7 +108,9 @@ export function createRoom(canvas, hooks = {}) {
   const P = { y: 0.9 };
   box(0.3, 0.07, 0.34, mats.white, -0.93, P.y + 0.03, 0, pt, 0.03);                                         // pillow
   const head = sph(0.098, skin, -0.93, P.y + 0.15, 0, pt); head.scale.set(1.08, 1.0, 0.9);
-  const cap1 = mesh(new THREE.SphereGeometry(0.106, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), mats.hair, -0.955, P.y + 0.15, 0, pt); cap1.rotation.z = Math.PI / 2.3; cap1.scale.set(1.05, 1, 0.95);
+  const cap1 = mesh(new THREE.SphereGeometry(0.104, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), mats.hair, -0.945, P.y + 0.15, 0, pt); cap1.rotation.z = Math.PI / 1.75; cap1.scale.set(1.0, 1.08, 0.92);
+  for (const z of [0.088, -0.088]) { const ear = sph(0.022, skin, -0.935, P.y + 0.15, z, pt); ear.scale.set(1, 1.3, 0.5); }
+  for (const z of [0.036, -0.036]) box(0.006, 0.004, 0.03, M(0x3a2a20), -0.962, P.y + 0.243, z, pt);
   const nose = mesh(new THREE.ConeGeometry(0.014, 0.035, 10), skin, -0.915, P.y + 0.257, 0, pt);
   const eyeM = M(0x2a1c14, { roughness: 0.3 }), lidM = M(0xc48f6c);
   const eyes = [0.036, -0.036].map(z => { const e = sph(0.011, eyeM, -0.948, P.y + 0.238, z, pt); e.scale.set(1.2, 0.5, 1.5); return e; });
@@ -116,12 +118,13 @@ export function createRoom(canvas, hooks = {}) {
   box(0.012, 0.004, 0.04, M(0x9c5a4c), -0.885, P.y + 0.236, 0, pt);                                          // mouth
   cyl(0.045, 0.05, 0.09, skin, -0.82, P.y + 0.1, 0, pt).rotation.z = Math.PI / 2;                             // neck
   const chest = new THREE.Group(); chest.position.set(-0.5, P.y, 0); pt.add(chest);
-  const torso = mesh(new THREE.CapsuleGeometry(0.15, 0.3, 8, 20), mats.gown, 0, 0.14, 0, chest); torso.rotation.z = Math.PI / 2; torso.scale.set(0.78, 1, 1.25);
+  const gownM = M(0x9fc4d6, { roughness: 0.92 }); const torso = mesh(new THREE.CapsuleGeometry(0.13, 0.3, 8, 20), gownM, 0, 0.125, 0, chest); torso.rotation.z = Math.PI / 2; torso.scale.set(0.74, 1, 1.32);
+  for (const z of [0.17, -0.17]) sph(0.062, gownM, -0.2, 0.1, z, chest); box(0.02, 0.012, 0.36, mats.white, 0.24, 0.215, 0, chest, 0.005);
   const belly = mesh(new THREE.SphereGeometry(0.17, 24, 16), mats.drape, 0.02, P.y + 0.12, 0, pt); belly.scale.set(1.5, 0.78, 1.15);
   const legs = box(0.95, 0.2, 0.44, mats.drape, 0.52, P.y + 0.09, 0, pt, 0.09); const feet = box(0.14, 0.24, 0.36, mats.drape, 0.98, P.y + 0.12, 0, pt, 0.06);
   const drapeTop = box(0.5, 0.012, 0.5, mats.drape, -0.18, P.y + 0.245, 0, pt, 0.005); drapeTop.visible = false;
   const arm = (zs) => { const g = new THREE.Group(); pt.add(g);
-    const up = cap(0.042, 0.2, mats.gown, -0.52, P.y + 0.03, zs * 0.33, g); up.rotation.x = Math.PI / 2;
+    const up = cap(0.042, 0.2, M(0x9fc4d6, { roughness: 0.92 }), -0.52, P.y + 0.03, zs * 0.33, g); up.rotation.x = Math.PI / 2;
     const fore = cap(0.034, 0.22, skin, -0.5, P.y + 0.02, zs * 0.6, g); fore.rotation.x = Math.PI / 2;
     const hand = sph(0.04, skin, -0.5, P.y + 0.02, zs * 0.78, g); hand.scale.set(1, 0.5, 1.3); return g; };
   arm(1); arm(-1);
@@ -146,7 +149,7 @@ export function createRoom(canvas, hooks = {}) {
   const ettG = new THREE.Group(); pt.add(ettG); ettG.visible = false;
   tube([[-0.885, P.y + 0.235, 0], [-0.89, P.y + 0.27, 0.005], [-0.9, P.y + 0.3, 0.01]], 0.006, mats.clear, ettG); cyl(0.009, 0.009, 0.03, mats.n2o, -0.9, P.y + 0.31, 0.01, ettG, 10);
   box(0.02, 0.004, 0.13, mats.white, -0.885, P.y + 0.24, 0, ettG);
-  station('patient', pt, [-0.75, 1.42, 0], [-2.05, 2.0, 1.45], [-0.6, 1.0, 0]);
+  station('patient', pt, [-0.75, 1.42, 0], [-1.55, 2.25, 1.25], [-0.62, 1.0, 0]);
 
   // ---------------- anesthesia workstation ----------------
   const mc = new THREE.Group(); mc.position.set(-2.0, 0, -0.85); mc.rotation.y = 0.5;

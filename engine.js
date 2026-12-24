@@ -336,7 +336,7 @@
       const s = this, m = s.m, out = [];
       const add = (id, pri, text) => out.push({ id, pri, text });
       if (m.etAgent > 0.3) s.agentSeen = true;
-      if (s.standby) { s.alarms = out; return; }
+      if (s.standby) { s.activeAt = s.t; s.alarms = out; return; }
       const onPt = s.hasPatient;
       if (s.o2Psi < 30) add('o2supply', 'high', 'O2 SUPPLY PRESSURE LOW');
       else if (s.pipeO2Connected && s.pipe.o2 < 40) add('pipe', 'med', 'O2 pipeline pressure low - on cylinder');
@@ -345,7 +345,7 @@
       if (onPt) {
         if (s.spo2 < 92) add('spo2', 'high', 'SpO2 LOW');
         if (m.fio2 < 20) add('fio2', 'high', 'FiO2 LOW');
-        if (apnea) add('apnea', 'high', 'APNEA');
+        if (apnea && s.t - (s.activeAt || 0) > 20) add('apnea', 'high', 'APNEA');
         else {
           if (m.mv > 0 && m.mv < 3) add('mv', 'med', 'Minute volume low');
           if (m.etco2 !== null && m.etco2 > 50) add('etco2hi', 'med', 'EtCO2 high');
