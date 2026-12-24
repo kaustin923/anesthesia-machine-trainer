@@ -53,7 +53,7 @@ function newCase(def, mode, opts) {
   $('caseName').textContent = `${def.name} · ${def.age} ${def.sex} · ${def.proc}`;
   document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', b.dataset.s === '1'));
   $('feed').innerHTML = ''; $('debrief').hidden = true; $('start').hidden = true; $('caption').hidden = true; closePanel(); closeMachine();
-  hud.reset(); if (room) room.flyTo(null);
+  hud.reset(); if (room) { room.flyTo(null); room.setPatient && room.setPatient(def); }
   say(`${def.name} is on the table, awake, with an IV running. The team is waiting on you.`);
   if (mode === 'demo') runDemo();
 }
@@ -360,6 +360,7 @@ const labels = {};
 try {
   room = createRoom($('scene'), { onPick: id => openStation(id), onHover: id => { for (const k in labels) labels[k].classList.toggle('hover', k === id); } });
   for (const id in STN) { const l = el('div', 'lab', STN[id]); l.onclick = () => openStation(id); $('labels').appendChild(l); labels[id] = l; }
+  window.__room = room;
 } catch (err) { console.warn('3D view unavailable; using the station bar only.', err); $('scene').style.display = 'none'; }
 
 // ---------------------------------------------------------------- tour (spotlight walkthrough)
