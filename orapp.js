@@ -1,5 +1,6 @@
 // OR Sim: case flow, stations, patient monitor, scoring, tour and demo.
 import { createRoom } from './or3d.js';
+import * as PF from './platform.js';
 const { Sim } = window.AnesEngine;
 const { Patient, DRUGS } = window.PatientModel;
 const { FAULTS, ACTIONS } = window.Content;
@@ -408,7 +409,7 @@ function score() {
   return { items, pct, pass, letter, crits };
 }
 function finish() {
-  if (!S || S.over) return; S.over = true; sim.squeeze = false; S.autoBag = false; closePanel(); closeMachine(); $('caption').hidden = true;
+  if (!S || S.over) return; S.over = true; const graded = S.mode !== 'demo' && !S.fromScript; sim.squeeze = false; S.autoBag = false; closePanel(); closeMachine(); $('caption').hidden = true;
   const r = score(), e = S.ev, pt = S.pt, key = 'orsim-best-' + S.def.id; if (S.mode !== 'demo') { try { const b = +localStorage.getItem(key) || 0; if (r.pct > b) localStorage.setItem(key, r.pct); } catch (x) { /* storage unavailable */ } }
   const lost = r.items.filter(i => i.got < i.pts || i.got < 0).sort((a, b) => (b.crit - a.crit) || ((b.pts - b.got) - (a.pts - a.got)));
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
@@ -418,9 +419,16 @@ function finish() {
   ${lost.length ? '<h3>What to do differently</h3><ol class="improve">' + lost.slice(0, 6).map(i => `<li class="${i.crit ? 'crit' : ''}"><b>${i.label}.</b> ${i.note}</li>`).join('') + '</ol>' : '<h3>Clean run</h3><p>Nothing to fix. Try exam mode, a harder patient, a complication or a machine fault.</p>'}
   <h3>Score sheet</h3><table class="sc">${r.items.map(i => `<tr class="${i.got >= i.pts && i.pts > 0 ? 'ok' : i.got > 0 ? 'part' : 'miss'}"><td>${i.got >= i.pts && i.pts > 0 ? '✓' : i.got > 0 ? '◐' : '✗'}</td><td>${i.label}${i.note ? '<small>' + i.note + '</small>' : ''}</td><td>${r1(i.got)} / ${i.pts}</td></tr>`).join('')}</table>
   <h3>Timeline</h3><div class="tl">${S.log.map(l => `<div class="${l.cls || ''}">${fmtT(l.t)} · ${l.text}</div>`).join('')}</div>
-  <div class="row"><button class="primary big" id="again">Run it again</button><button id="change">Change patient or mode</button></div>
+  <div id="savedNote" class="saved"></div>
+  <div class="row"><button class="primary big" id="again">Run it again</button><button id="change">Change patient or mode</button><span class="grow"></span><button id="fbBtn2" class="quiet">Send feedback</button></div>
   <p class="fine">Scoring follows a standard adult induction sequence and common teaching dose ranges. It has not been reviewed by a practising anesthesia provider. Your program's rubric and your preceptor come first.</p>`;
   $('debrief').hidden = false; $('again').onclick = () => newCase(S.def, S.mode === 'demo' ? 'guided' : S.mode, S.opts); $('change').onclick = showStart;
+  $('fbBtn2').onclick = () => PF.openFeedback({ patient: S.def.id, mode: S.mode, comp: S.comp ? S.comp.id : null, pct: r.pct });
+  PF.track('case_finish', { patient: S.def.id, mode: S.mode, comp: S.comp ? S.comp.id : null, pct: r.pct, pass: r.pass, sec: Math.round(sim.t) });
+  if (graded) {
+    const note = $('savedNote'), def = S.def, shown = where => { if (S.def !== def || !S.over || !$('savedNote')) return; if (where === 'account') note.innerHTML = 'Saved to your account. <a href="progress.html">See your progress</a>'; else if (PF.currentUser()) note.textContent = 'Saved on this device. It will be copied to your account when the connection is back.'; else { note.innerHTML = 'Saved on this device only. <button id="keepBtn" class="primary">Create a free account to keep it</button> <a href="progress.html">See your progress</a>'; $('keepBtn').onclick = () => PF.openAccount('signup'); } };
+    PF.saveAttempt({ patient: def.id, mode: S.mode, comp: S.comp ? S.comp.id : null, fault: !!(S.opts && S.opts.fault), machine: S.opts && S.opts.machine, pct: r.pct, letter: r.letter, passed: r.pass, case_seconds: sim.t, min_spo2: S.minSpo2, items: r.items }).then(res => { shown(res.where); if (res.where !== 'account') { const off = PF.onAuth(u => { if (!u) return; off(); shown(PF.isSynced(res.id) ? 'account' : 'device'); }); } }).catch(() => {});
+  }
 }
 
 // ---------------------------------------------------------------- start screen
@@ -429,8 +437,9 @@ function showStart() {
   PATIENTS.forEach(p => { let best = 0; try { best = +localStorage.getItem('orsim-best-' + p.id) || 0; } catch (x) { /* storage unavailable */ } const b = el('button', p === pick.pt ? 'on' : '', `<b>${p.name}</b><span>${p.age} ${p.sex}, ${p.wt} kg. ${p.blurb}${best ? ' Best: ' + best + '%.' : ''}</span>`); b.onclick = () => { pick.pt = p; showStart(); }; w.appendChild(b); });
 }
 document.querySelectorAll('#modePick button').forEach(b => b.onclick = () => { pick.mode = b.dataset.m; document.querySelectorAll('#modePick button').forEach(x => x.classList.toggle('on', x === b)); $('go').textContent = pick.mode === 'demo' ? 'Watch the demo' : 'Start case'; });
-const begin = mode => newCase(pick.pt, mode || pick.mode, { machine: $('machPick').value, fault: $('faultOpt').checked, comp: $('compPick').value });
+const begin = mode => { PF.track('case_start', { patient: pick.pt.id, mode: mode || pick.mode, comp: $('compPick').value }); return newCase(pick.pt, mode || pick.mode, { machine: $('machPick').value, fault: $('faultOpt').checked, comp: $('compPick').value }); };
 $('go').onclick = () => begin();
+PF.mountChip($('acct')); PF.track('sim_open'); $('fbBtn').onclick = () => PF.openFeedback({ screen: 'start' });
 $('startTour').onclick = () => { begin('guided'); startTour(); };
 $('menuBtn').onclick = showStart; $('finishBtn').onclick = () => { if (S && !S.over) finish(); };
 $('tourBtn').onclick = () => { if (!S || S.over) begin('guided'); startTour(); };
@@ -553,4 +562,6 @@ function frame(ts) {
 // advance(): step the case synchronously (used by automated checks; independent of the frame clock)
 window.__orapp = { get S() { return S; }, act, openStation, finish, score, begin, hint, PATIENTS, COMPS, advance(sec) { for (let i = 0; i < sec / 0.02 && S && !S.over; i++) { tick(0.02); hud.record(0.02); } } };
 showStart();
+// Links can open straight into a mode: sim.html?mode=demo, sim.html?tour=1
+{ const q = new URLSearchParams(location.search), m = q.get('mode'); if (q.has('tour')) { begin('guided'); startTour(); } else if (['demo', 'guided', 'exam'].includes(m)) begin(m); }
 requestAnimationFrame(frame);
