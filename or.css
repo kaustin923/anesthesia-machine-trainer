@@ -187,3 +187,5 @@ body.at-machine .n { grid-row: auto !important; grid-column: auto !important; }
 #tray .gauge { width: 58px; height: 58px; flex: none; align-self: center; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5)); } #tray .gauge svg { width: 100%; height: 100%; stroke: none; } #sgNeedle { transform-origin: 30px 30px; transition: transform .55s cubic-bezier(.3, 1.4, .5, 1); }
 .spot.on, .spot.on:hover { background: none; border-color: transparent; color: #fff; font-weight: 600; } .spot.on span { background: #14507c; }
 @media (max-height: 520px) and (orientation: landscape) { #toast, #caption { left: 56px; transform: none; max-width: calc(100vw - 290px); text-align: left; } body.panel-open #toast { left: calc(46vw + 14px); max-width: calc(54vw - 240px); } }
+#machineClose.next, #speed button.next { box-shadow: 0 0 0 2px var(--warn); animation: wantp 1.3s ease-in-out infinite; } @keyframes wantp { 50% { box-shadow: 0 0 0 6px rgba(255, 201, 74, .2); } }
+body.demo #tray { display: none; }

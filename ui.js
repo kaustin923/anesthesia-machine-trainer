@@ -74,7 +74,7 @@
   const dash = v => v === null ? '--' : v;
   const NG = [
     { c: 'co2', t: 'CO2', u: 'mmHg', it: [['Et', () => sim.m.etco2 === null ? '--' : sim.m.etco2.toFixed(0)], ['Fi', () => sim.m.etco2 === null ? '--' : sim.m.fico2.toFixed(0), 1]] },
-    { c: 'o2', t: 'O2', u: '%', it: [['Fi', () => sim.m.fio2.toFixed(0)]] },
+    { c: 'o2', t: 'O2', u: '%', it: [['Fi', () => sim.m.fio2.toFixed(0)], ['Et', () => sim.m.eto2 == null || sim.m.etco2 === null ? '--' : sim.m.eto2.toFixed(0)]] },
     { c: 'ag', t: 'SEVO', u: '%', it: [['Et', () => sim.m.etAgent.toFixed(1)], ['Fi', () => sim.m.fiAgent.toFixed(1), 1], ['MAC', () => sim.hasPatient ? sim.m.mac.toFixed(1) : '--', 1]] },
     { c: 'pr', t: 'Paw', u: 'cmH2O', it: [['Peak', () => sim.m.ppeak.toFixed(0)], ['PEEP', () => sim.m.peepM.toFixed(0), 1]] },
     { c: 'vol', t: 'Volume', u: '', it: [['TVexp', () => (sim.m.tve * 1000).toFixed(0)], ['RR', () => sim.m.rr.toFixed(0), 1], ['MV', () => sim.m.mv.toFixed(1), 1]] },
@@ -430,7 +430,7 @@
     const hc = sim.pipeO2Connected;
     $('o2hosePath').setAttribute('d', hc ? 'M768 93 C768 120 768 130 768 150' : 'M768 150 C768 128 742 132 738 118'); $('o2hoseEnd').setAttribute('x', hc ? 760 : 730); $('o2hoseEnd').setAttribute('y', hc ? 88 : 108);
     $('hoseTxt').textContent = hc ? '' : 'O2 hose DISCONNECTED from wall'; $('hoseTxt').style.fill = '#c0202c';
-    rot($('cylWheel'), sim.cyl.open ? 45 : 0, 913, 214); $('cylTxt').textContent = sim.cyl.open ? 'OPEN' : 'closed'; $('cylTxt').style.fill = sim.cyl.open ? '#187a43' : '#3e464d';
+    rot($('cylWheel'), sim.cyl.open ? 45 : 0, 920, 214); $('cylTxt').textContent = sim.cyl.open ? 'OPEN' : 'closed'; $('cylTxt').style.fill = sim.cyl.open ? '#187a43' : '#3e464d';
     $('scavFloat').setAttribute('cy', sim.f.scavBlock ? 340 : 282); $('scavBag').setAttribute('rx', sim.f.scavBlock ? 30 : 20);
     $('ytools').style.display = sim.hasPatient ? 'none' : ''; $('ptlabel').style.display = sim.hasPatient ? '' : 'none';
     $('yBtn').classList.toggle('active', sim.yOccluded); $('yBtn').querySelector('text').textContent = sim.yOccluded ? 'Y: occluded' : 'Y: open';

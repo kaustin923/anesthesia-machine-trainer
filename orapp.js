@@ -234,7 +234,7 @@ function act(name, ...args) { if (!S || S.over || S.busy) return; if (S.laryng &
 const STN = { chart: 'Chart', patient: 'Patient', drugs: 'Drug cart', airway: 'Airway cart', machine: 'Anesthesia machine' }, SHEET = { chart: 1, drugs: 1 };
 function openStation(id) {
   if (!S || S.laryng) return; closeMore(); if (S.hold && id !== 'airway') putBack();
-  if (id === 'machine') { closePanel(); S.station = 'machine'; if (room) room.flyTo('machine'); return openMachine(); }
+  if (id === 'machine') { ui.back = S.station === 'patient' ? 'patient' : null; closePanel(); S.station = 'machine'; if (room) room.flyTo('machine'); return openMachine(); }
   if (S.station === id && !SHEET[id]) { S.station = null; closePanel(); if (room) room.flyTo(null); return; }      // tapping the station you are at steps back to the room
   closeMachine(); S.station = id; const sheet = !!SHEET[id]; $('panel').hidden = !sheet; document.body.classList.toggle('panel-open', sheet); $('panelTitle').textContent = STN[id];
   if (id === 'patient') S.pview = has('monitors') ? 'head' : 'patient';
@@ -716,7 +716,7 @@ $('tourBtn').onclick = () => { shut(); if (!S || S.over) begin('guided'); startT
 $('soundBtn').onclick = () => { $('soundBtn').textContent = 'Sound: ' + (sfx.toggle() ? 'on' : 'off'); };
 $('fbBtn3').onclick = () => { shut(); PF.openFeedback({ screen: 'case', patient: S && S.def.id }); };
 $('panelClose').onclick = leave;
-$('machineClose').onclick = () => { closeMachine(); if (room) room.flyTo(null); renderTray(); };
+$('machineClose').onclick = () => { const h = ui.hint, to = h && h.st && h.st !== 'machine' && !SHEET[h.st] ? h.st : ui.back; closeMachine(); if (to && S && !S.over) openStation(to); else if (room) room.flyTo(null); renderTray(); };
 $('fixBtn').onclick = () => { const f = $('fixList'); f.hidden = !f.hidden; if (!f.hidden) { f.innerHTML = ''; const amb = el('button', '', sim.ambu ? 'Return patient to the circuit' : 'Rescue: self-inflating bag + backup O2'); amb.onclick = () => { sim.ambu = !sim.ambu; say(sim.ambu ? 'Ventilating with the self-inflating bag and backup oxygen.' : 'Patient back on the circuit.'); f.hidden = true; }; f.appendChild(amb);
   ACTIONS.forEach(a => { const b = el('button', '', a.label); b.onclick = () => { const hit = a.run(sim); say(hit ? a.label + ': that was the problem.' : a.label + ': nothing wrong there.', hit ? 'good' : ''); f.hidden = true; }; f.appendChild(b); }); } };
 document.querySelectorAll('#speed button').forEach(b => b.onclick = () => { if (!S || S.laryng) return; S.speed = +b.dataset.s; document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x === b)); });
@@ -827,6 +827,7 @@ function frame(ts) {
       if (hk !== ui.hintKey) { ui.hintKey = hk; $('why').hidden = true; const hb = $('hint'); hb.innerHTML = ''; if (h) { hb.appendChild(el('span', '', h.t)); if (h.st && h.st !== S.station) hb.appendChild(el('span', 'go', STN[h.st].replace(/^Anesthesia /, '').replace(/^(.)/, c => c.toUpperCase()) + ' ›')); else if (h.why) hb.appendChild(el('span', 'q', '?')); } }
       { const t = h && h.st === 'machine' ? h.t : '', tvk = sim.tv * 1000 / S.pt.ibw; window.__or.want = !t ? null : /APL/.test(t) ? 'apl' : /Bag → Vent/.test(t) ? 'mode' : /Sevoflurane/.test(t) ? 'vapDial' : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? 'tv' : 'peep') : /Raise the rate/.test(t) ? 'rr' : /xygen|Fresh gas/.test(t) ? 'o2Flow' : null; }
       $('mhint').textContent = h && h.st === 'machine' ? h.t.replace(/^Machine: /, '').replace(/^(.)/, c => c.toUpperCase()) : h ? 'Nothing to change here.' : '';
+      $('machineClose').classList.toggle('next', atM && !!h && h.st !== 'machine'); { const wait = !!h && (h.spot === 'o2' || /Twitch check until|Wait for the eyes/.test(h.t)) && S.speed < 4; document.querySelector('#speed button[data-s="4"]').classList.toggle('next', wait); }
       for (const k in labels) labels[k].classList.toggle('next', !!h && h.st === k && S.station !== k); document.querySelectorAll('#dock button').forEach(b => { b.classList.toggle('next', !!h && h.st === b.dataset.st && S.station !== h.st); b.classList.toggle('cur', S.station === b.dataset.st); });
       document.querySelectorAll('#tray [data-k]').forEach(b => b.classList.toggle('next', !!h && h.st === S.station && h.spot === b.dataset.k)); $('n-o2').parentNode.classList.toggle('look', !!h && h.spot === 'o2');
       if (h && h.v && h.st === 'patient' && S.station === 'patient' && h.v !== S.pview && ts - (ui.userView || 0) > 6000) setPview(h.v);

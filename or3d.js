@@ -95,7 +95,7 @@ export function createRoom(canvas, hooks = {}) {
   const home = { cam: v3(-3.95, 2.85, -3.0), target: v3(-1.25, 0.8, 0.0) };
   // Extra framings. Each can have a second version for an upright phone, where the picture is tall and narrow.
   const views = {
-    home: { wide: [home.cam, home.target], tall: [v3(-4.3, 3.3, -3.6), v3(-1.3, 0.75, -0.1)] },
+    home: { wide: [home.cam, home.target], tall: [v3(-4.1, 2.4, -3.8), v3(-1.55, 0.8, -0.4)] },
     patient: { wide: [v3(-1.85, 2.3, -1.0), v3(-0.66, 0.96, 0.0)], tall: [v3(-0.64, 2.72, -1.1), v3(-0.64, 0.95, 0.06)] },
     head: { wide: [v3(-1.52, 1.62, -0.3), v3(-0.9, 1.1, 0.0)], tall: [v3(-1.62, 1.78, -0.26), v3(-0.9, 1.09, 0.0)] },
     airway: { wide: [v3(-1.22, 1.72, -0.5), v3(-1.28, 0.93, -1.5)], tall: [v3(-1.2, 1.95, -0.55), v3(-1.28, 0.92, -1.47)] },

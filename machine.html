@@ -217,15 +217,26 @@
       <!-- AC -->
       <g><circle cx="730" cy="478" r="6" fill="#32d26b" stroke="#17602d"/><text x="742" y="482" class="lbl">AC POWER</text></g>
 
+      <!-- backup cylinders: air and nitrous oxide (kept closed; the pipeline is the working supply) -->
+      <g aria-label="Air and nitrous oxide backup cylinders, closed">
+        <rect x="792" y="296" width="38" height="200" rx="17" fill="#d9b800" stroke="#6e5d00"/><rect x="792" y="296" width="38" height="200" rx="17" fill="url(#gGlass)" opacity=".22"/>
+        <rect x="803" y="278" width="16" height="22" rx="3" fill="url(#gMetal)"/><circle cx="811" cy="270" r="11" fill="url(#gKnob)"/><rect x="809.5" y="260" width="3" height="20" fill="#9aa3ab"/><rect x="801" y="268.5" width="20" height="3" fill="#9aa3ab"/>
+        <text x="811" y="400" text-anchor="middle" transform="rotate(-90 811 400)" style="font:700 14px 'Barlow Semi Condensed',sans-serif;fill:#2a2300;letter-spacing:.1em">AIR</text>
+        <rect x="836" y="296" width="38" height="200" rx="17" fill="#2b6fd6" stroke="#123a78"/><rect x="836" y="296" width="38" height="200" rx="17" fill="url(#gGlass)" opacity=".22"/>
+        <rect x="847" y="278" width="16" height="22" rx="3" fill="url(#gMetal)"/><circle cx="855" cy="270" r="11" fill="url(#gKnob)"/><rect x="853.5" y="260" width="3" height="20" fill="#9aa3ab"/><rect x="845" y="268.5" width="20" height="3" fill="#9aa3ab"/>
+        <text x="855" y="400" text-anchor="middle" transform="rotate(-90 855 400)" style="font:700 14px 'Barlow Semi Condensed',sans-serif;fill:#eaf2ff;letter-spacing:.1em">N2O</text>
+        <text x="833" y="250" text-anchor="middle" class="lbl" style="font-size:8px">BACKUP · closed</text>
+      </g>
+
       <!-- O2 cylinder -->
       <g>
-        <rect x="878" y="250" width="70" height="246" rx="30" fill="url(#gCyl)" stroke="#0f4420"/>
-        <rect x="900" y="226" width="26" height="30" rx="4" fill="url(#gMetal)"/>
-        <text x="913" y="390" text-anchor="middle" transform="rotate(-90 913 390)" style="font:700 20px 'Barlow Semi Condensed',sans-serif;fill:#eafff0;letter-spacing:.1em">OXYGEN</text>
+        <rect x="888" y="250" width="64" height="246" rx="28" fill="url(#gCyl)" stroke="#0f4420"/>
+        <rect x="907" y="226" width="26" height="30" rx="4" fill="url(#gMetal)"/>
+        <text x="920" y="390" text-anchor="middle" transform="rotate(-90 920 390)" style="font:700 20px 'Barlow Semi Condensed',sans-serif;fill:#eafff0;letter-spacing:.1em">OXYGEN</text>
         <g id="cylValve" tabindex="0" role="switch" aria-label="O2 cylinder valve" class="click">
-          <g id="cylWheel"><circle cx="913" cy="214" r="19" fill="url(#gKnob)" filter="url(#fSh)"/><rect x="911" y="197" width="4" height="34" fill="#9aa3ab"/><rect x="896" y="212" width="34" height="4" fill="#9aa3ab"/></g>
+          <g id="cylWheel"><circle cx="920" cy="214" r="19" fill="url(#gKnob)" filter="url(#fSh)"/><rect x="918" y="197" width="4" height="34" fill="#9aa3ab"/><rect x="903" y="212" width="34" height="4" fill="#9aa3ab"/></g>
         </g>
-        <text id="cylTxt" x="868" y="218" text-anchor="end" class="lbl b"></text>
+        <text id="cylTxt" x="920" y="188" text-anchor="middle" class="lbl b"></text>
       </g>
     </svg>
     </div>
