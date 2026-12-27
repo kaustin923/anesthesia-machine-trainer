@@ -120,7 +120,9 @@ function tick(dt) {
   const V = sim.pt.V, b = S.br; b.lo = Math.min(b.lo, V);
   if (!b.up && V > b.lo + 0.18) { b.up = true; b.pk = V; } else if (b.up) { if (V > b.pk) b.pk = V; if (V < b.pk - 0.13) { b.up = false; onBreath(b.pk - b.lo); b.lo = V; } }
   S.minSpo2 = Math.min(S.minSpo2, sim.spo2);
-  if (!pt.conscious && mark('loc')) S.locAt = sim.t;
+  if (!pt.conscious && mark('loc')) { S.locAt = sim.t; say('Eyes closed. Breathing slows.'); }
+  if (pt.conscious && has('d_propofol') && !S.flags.drowsy && pt.Ce.propofol > 0.9) { S.flags.drowsy = true; say('Speech slurs. Eyelids are heavy.'); }
+  if (S.flags.cuff1 && sim.t > S.flags.cuff1 + 4 && pt.conscious) { S.flags.cuff1 = 0; say('Cuff set to cycle every minute for induction.'); }
   if (S.maskOn && (sim.m.eto2 || 0) >= 85 && sim.t - S.lastBreathT < 15 && mark('preox')) say('End-tidal O2 is above 85%. The lungs are full of oxygen.', 'good');
   if (pt.macFrac >= 0.5) mark('volatile');
   if (pt.fascT > 0 && !S.flags.fasc) { S.flags.fasc = true; say('Fasciculations ripple from the face down to the feet.'); }
@@ -224,6 +226,7 @@ const A = {
     if (amount > rg.hi * 2) S.bigDose.push({ drug, amount });
     if (mark('d_' + drug)) S.snap['first_' + drug] = { amount, eto2: sim.m.eto2 || sim.lung.o2 * 100, monitors: has('monitors'), mv: has('mv'), loc: has('locCheck'), mask: S.maskOn };
     S.pt.give(drug, amount); sfx.push(); say(`${d.name} ${amount} ${d.unit} in (${r1(amount / d.conc)} mL).`);
+    if (drug === 'propofol' && S.mon.cuff && S.pt.nibp.interval > 60) { S.pt.nibp.interval = 60; S.flags.cuff1 = sim.t; }
   },
 };
 const DURING_SCOPE = { pass: 1, stopScope: 1, help: 1 };
@@ -724,7 +727,6 @@ document.querySelectorAll('#dock button').forEach(b => b.onclick = () => { sfx.w
 $('hint').onclick = () => { const h = ui.hint; if (!h) return; if (h.st && h.st !== S.station) return openStation(h.st); const w = $('why'); if (h.why) { w.textContent = h.why; w.hidden = !w.hidden; } };
 // A phone must never zoom the page: a double tap or pinch on the room strands people in a zoomed view.
 document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
-{ let lastEnd = 0; document.addEventListener('touchend', e => { const now = Date.now(); if (now - lastEnd < 320 && !e.target.closest('input, select, textarea')) e.preventDefault(); lastEnd = now; }, { passive: false }); }
 
 // ---------------------------------------------------------------- 3D room and labels
 const labels = {};

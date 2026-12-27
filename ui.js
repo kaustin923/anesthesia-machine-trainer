@@ -126,6 +126,7 @@
     document.addEventListener('pointerdown', e => { if (cur && !box.contains(e.target) && !e.target.closest('.knob')) close(); });
     return { open, close, show, get cur() { return cur; } };
   })();
+  document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault());
   const CTL = {};
   function knob(node, o) {
     o.node = node; node.classList.add('knob'); node.setAttribute('tabindex', '0'); node.setAttribute('role', 'slider');
