@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>OR Sim · simulator</title>
 <meta name="description" content="A browser operating room where you act as the anesthesia provider: read the chart, calculate doses, induce, secure the airway, run the machine, and get graded.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,17 +15,22 @@
 <div id="labels"></div>
 
 <header id="top">
-  <a class="brand" href="./" title="OR Sim home">OR Sim</a>
+  <button id="menuOpen" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <div id="caseName"></div>
   <ol id="phases"><li>Pre-op</li><li>Preoxygenate</li><li>Induce</li><li>Airway</li><li>Maintain</li></ol>
   <div class="grow"></div>
   <div id="clock">0:00</div>
   <div id="speed" role="group" aria-label="Simulation speed"><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
-  <button id="soundBtn" title="Monitor sound">Sound off</button>
-  <button id="tourBtn">Tour</button>
-  <button id="finishBtn" class="primary">Finish case</button>
-  <button id="menuBtn">Menu</button>
 </header>
+<nav id="menu" hidden>
+  <a class="brand" href="./">OR Sim</a>
+  <button id="tourBtn">Show me around</button>
+  <button id="soundBtn">Sound: on</button>
+  <button id="restartBtn">Restart this case</button>
+  <button id="finishBtn">End the case and grade it</button>
+  <button id="menuBtn">Change patient or mode</button>
+  <button id="fbBtn3">Send feedback</button>
+</nav>
 
 <aside id="hud" aria-label="Patient monitor">
   <canvas id="hudwave" width="420" height="150"></canvas>
@@ -33,17 +38,33 @@
     <div class="n hr"><span>HR</span><b id="n-hr">--</b></div>
     <div class="n spo2"><span>SpO2</span><b id="n-spo2">--</b></div>
     <div class="n bp"><span>NIBP <i id="n-bpage"></i></span><b id="n-bp">--/--</b><em id="n-map"></em></div>
-    <div class="n co2"><span>EtCO2 · RR</span><b id="n-co2">--</b><em id="n-rr"></em></div>
+    <div class="n co2"><span>EtCO2</span><b id="n-co2">--</b><em id="n-rr"></em></div>
+    <div class="n o2"><span>O2 in · out</span><b id="n-o2">--</b></div>
     <div class="n tof"><span>TOF</span><b id="n-tof">--</b></div>
   </div>
   <div id="hudalarm"></div>
 </aside>
 
-<div id="coach"><div id="hint"></div><div id="feed"></div></div>
+<div id="spots"></div>
+<div id="bubble" hidden></div>
+<div id="toast" aria-live="polite"></div>
+
+<div id="bottom">
+<div id="coach"><button id="hint" type="button"></button><div id="why" hidden></div></div>
+<div id="tray"></div>
 
 <nav id="dock" aria-label="Stations">
-  <button data-st="chart">Chart</button><button data-st="patient">Patient</button><button data-st="drugs">Drugs</button><button data-st="airway">Airway cart</button><button data-st="machine">Machine</button>
+  <button data-st="chart"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg><span>Chart</span></button><button data-st="patient"><svg viewBox="0 0 24 24"><circle cx="6.5" cy="9" r="2.6"/><path d="M2.5 16h19M10 13.5h9.5a2 2 0 0 1 2 2v.5M2.5 12v7M21.5 16v3"/></svg><span>Patient</span></button><button data-st="drugs"><svg viewBox="0 0 24 24"><path d="M14.5 3.5l6 6M17.5 6.5l-9.8 9.8a1.5 1.5 0 0 1-2.1 0l-1.9-1.9a1.5 1.5 0 0 1 0-2.1l9.8-9.8M5.5 18.5l-2.8 2.8M9 9.5l2 2M11.5 7l2 2"/></svg><span>Drugs</span></button><button data-st="airway"><svg viewBox="0 0 24 24"><path d="M7 3v8.5a5 5 0 0 0 5 5h1.5a4 4 0 0 1 4 4V21M4.5 3h5M14 13.2c1.6-.9 3.7-.9 5.3 0"/></svg><span>Airway</span></button><button data-st="machine"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="10" rx="1.5"/><path d="M6.5 9l2.2-3 2 4 1.8-2.5h5M7 13v8M17 13v8M5 21h14M7 17h10"/></svg><span>Machine</span></button>
 </nav>
+</div>
+
+<section id="lscope" hidden aria-label="Laryngoscopy">
+  <div class="lsview"><canvas id="glottis" width="480" height="480"></canvas><div id="liftHint">Drag up to lift</div></div>
+  <div class="lsside">
+    <div class="lsbar" aria-hidden="true"><i id="liftFill"></i></div>
+    <div class="lsbtns"><div id="lsMsg"></div><button id="passBtn" class="primary big">Pass the tube</button><button id="stopBtn">Stop and mask</button></div>
+  </div>
+</section>
 
 <section id="panel" hidden>
   <div class="ph"><h2 id="panelTitle"></h2><button id="panelClose" aria-label="Close">Back to room</button></div>
@@ -51,30 +72,28 @@
 </section>
 
 <section id="machineWrap" hidden>
-  <div class="mbar"><b>Anesthesia machine</b><span id="mhint">Drag the knobs. Tap a key on the display, turn the wheel, press to confirm.</span><button id="fixBtn">Troubleshoot</button><button id="machineClose" class="primary">Back to room</button></div>
+  <div class="mbar"><b>Anesthesia machine</b><span id="mhint"></span><button id="fixBtn">Troubleshoot</button><button id="machineClose" class="primary">Back to room</button></div>
   <div id="fixList" hidden></div>
   <iframe id="machineFrame" title="Anesthesia machine"></iframe>
 </section>
 
 <div id="busy" hidden><span id="busyTxt"></span><div class="bar"><i id="busyBar"></i></div></div>
+<div id="feed" hidden></div>
 
 <section id="start" class="modal">
   <div class="card">
     <div id="acct" class="acct"></div>
     <h1>OR Sim</h1>
-    <p class="lead">You are the anesthesia provider. Read the chart, work out your doses, put the patient to sleep, secure the airway, set up the machine, and keep them safe until incision. You get a grade and a list of what to fix.</p>
+    <p class="lead">You are the anesthesia provider. Put the patient to sleep, secure the airway, keep them safe. Then see your grade.</p>
     <h3>Patient</h3><div id="ptPick" class="pick"></div>
-    <h3>Mode</h3>
-    <div id="modePick" class="pick">
-      <button data-m="guided" class="on"><b>Guided</b><span>Shows the next step and why</span></button>
-      <button data-m="exam"><b>Exam</b><span>No hints. Graded the same way</span></button>
-      <button data-m="demo"><b>Watch demo</b><span>The whole induction, done for you with narration</span></button>
-    </div>
-    <h3>Options</h3>
-    <label class="opt"><select id="machPick"><option value="bellows">Machine type A · gas-driven bellows</option><option value="piston">Machine type B · electric piston</option></select></label>
-    <label class="opt"><select id="compPick"><option value="none">No patient complication</option><option value="random">Surprise me with a complication</option><option value="spasm">Laryngospasm after induction</option><option value="cantvent">Cannot ventilate by mask</option><option value="eso">Tube in the esophagus</option></select></label>
-    <label class="opt"><input type="checkbox" id="faultOpt"> Add a surprise machine fault during maintenance</label>
-    <div class="row"><button id="go" class="primary big">Start case</button><button id="startTour">Take the tour first</button><a href="machine.html">Machine-only trainer</a><span class="grow"></span><button id="fbBtn" class="quiet">Send feedback</button></div>
+    <div class="row"><button id="go" class="primary big">Start the case</button><div id="modePick" class="seg"><button data-m="guided" class="on">Guided</button><button data-m="exam">Exam</button></div><button id="demoBtn">Watch it done</button></div>
+    <h3>Practice one part</h3><div id="drillPick" class="drills"></div>
+    <details class="opts"><summary>Options</summary>
+      <label class="opt"><select id="machPick"><option value="bellows">Machine type A · gas-driven bellows</option><option value="piston">Machine type B · electric piston</option></select></label>
+      <label class="opt"><select id="compPick"><option value="none">No patient complication</option><option value="random">Surprise me with a complication</option><option value="spasm">Laryngospasm after induction</option><option value="cantvent">Cannot ventilate by mask</option><option value="eso">Tube in the esophagus</option></select></label>
+      <label class="opt"><input type="checkbox" id="faultOpt"> Add a surprise machine fault during maintenance</label>
+    </details>
+    <div class="row"><button id="startTour">Show me around first</button><a href="machine.html">Machine-only trainer</a><span class="grow"></span><button id="fbBtn" class="quiet">Send feedback</button></div>
     <p class="fine">Educational simulation with simplified physiology. Not for clinical use. Drug ranges follow common adult teaching references; always follow your program, preceptor and facility. Content has not yet been reviewed by a practising anesthesia provider.</p>
     <p class="fine">Patient head: “Infinite, 3D Head Scan” by Lee Perry-Smith, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, via the three.js examples. All equipment is generic and modelled in code; no manufacturer designs or logos.</p>
   </div>

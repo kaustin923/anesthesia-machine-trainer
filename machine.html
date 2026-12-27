@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Anesthesia Machine Trainer</title>
 <meta name="claude:search" content="Interactive anesthesia machine simulator for students. Operate a drawn anesthesia workstation with a ventilator display, bellows, flow tubes, vaporizer, APL valve and gas supply, work through fault scenarios such as leaks, disconnections and gas supply failures with a debrief, and run the 15-item pre-use checkout. Works on a computer or a phone turned sideways.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap">
@@ -47,6 +47,7 @@
     </div>
 
     <!-- ===================== machine hardware ===================== -->
+    <div id="qc" aria-label="Shortcuts to the main controls"></div>
     <div id="hwtabs"><button data-pane="hw" class="on">Machine</button><button data-pane="trainer">Trainer</button></div>
     <div id="hwscroll">
     <svg id="hw" viewBox="0 0 1000 540" role="group" aria-label="Anesthesia machine controls">

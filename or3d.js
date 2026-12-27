@@ -12,6 +12,7 @@ import { makeKit } from './orkit.js';
 import { buildShell, buildTable, buildIV, buildSurgLight, buildBoom, buildCarts, buildSurgSide } from './orscene.js';
 import { buildMachine } from './ormach3d.js';
 import { buildPatient } from './orpatient.js';
+import { buildProps } from './orprops.js';
 
 export function createRoom(canvas, hooks = {}) {
   const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches; let quality = coarse ? 1 : 2;      // 2 = full post-processing, 1 = direct, 0 = direct at reduced resolution
@@ -44,7 +45,7 @@ export function createRoom(canvas, hooks = {}) {
   const boom = buildBoom(K, scene, H, -2.5, 1.85);
   { const g = new THREE.Group(); scene.add(g); [mats.o2, mats.air, mats.n2o, mats.vac].forEach((m, i) => { const a = mw(machine.rear[i]), b = boom.outs[i]; K.tube([a, a.clone().addScaledVector(front, -0.14).add(new THREE.Vector3(0, -0.22, 0)), new THREE.Vector3((a.x + b.x) / 2 - 0.1, 1.15 + i * 0.05, (a.z + b.z) / 2 + 0.25), new THREE.Vector3(b.x, b.y - 0.35, b.z + 0.12), b], 0.009, m, g, { seg: 60 }); }); K.bake(g); }
   const C = patient.CONN, v3 = (x, y, z) => new THREE.Vector3(x, y, z), off = (x, y, z) => C.clone().add(v3(x, y, z));
-  const circuit = new THREE.Group(), parked = new THREE.Group(), cables = new THREE.Group(); scene.add(circuit, parked, cables); circuit.visible = false; cables.visible = false;
+  const circuit = new THREE.Group(), parked = new THREE.Group(), cabE = new THREE.Group(), cabS = new THREE.Group(), cabN = new THREE.Group(); scene.add(circuit, parked, cabE, cabS, cabN); circuit.visible = false; cabE.visible = cabS.visible = cabN.visible = false;
   { const Yc = off(-0.1, 0.037, 0), Yi = off(-0.14, 0.037, 0.024), Ye = off(-0.14, 0.037, -0.024), pI = mw(machine.ports[0]), pE = mw(machine.ports[1]);
     K.tube([C, off(0, 0.018, 0), off(-0.014, 0.034, 0), off(-0.04, 0.037, 0)], 0.0105, mats.vinylClear, circuit, { radial: 14 }); K.cylX(0.027, 0.034, K.clearM(0xf2f6f8, 0.8, { roughness: 0.4 }), C.x - 0.062, C.y + 0.037, 0, circuit, 24); K.cylX(0.028, 0.006, M(0x4f9fd8, { roughness: 0.4 }), C.x - 0.062, C.y + 0.037, 0, circuit, 24); K.cylX(0.0115, 0.03, mats.vinylClear, C.x - 0.088, C.y + 0.037, 0, circuit, 16);
     K.limb(Yc.toArray(), Yi.toArray(), 0.0115, 0.0115, mats.vinylClear, circuit); K.limb(Yc.toArray(), Ye.toArray(), 0.0115, 0.0115, mats.vinylClear, circuit);
@@ -55,9 +56,9 @@ export function createRoom(canvas, hooks = {}) {
     pk(pI, 0.02); pk(pE, -0.02); K.sph(0.016, mats.vinylClear, hook.x, hook.y + 0.012, hook.z, parked); K.cyl(0.012, 0.012, 0.03, M(0xc23028, { roughness: 0.4 }), hook.x, hook.y + 0.035, hook.z, parked, 12);
     const mIn = mw(machine.monitorIn), aL = patient.arms[1], aR = patient.arms[-1];
     const side = v3(0.904, 0, 0.427);
-    K.tube([mIn, mIn.clone().addScaledVector(side, 0.2).add(v3(0, -0.3, 0)), v3(-1.3, P + 0.2, 0.62), v3(-0.9, P + 0.03, 0.36), v3(-0.78, P + 0.07, 0.27), v3(-0.72, P + 0.13, 0.17)], 0.0035, M(0x9aa3aa, { roughness: 0.6 }), cables, { radial: 6, seg: 60 });
-    K.tube([mIn.clone().add(v3(0, -0.05, 0)), mIn.clone().addScaledVector(side, 0.22).add(v3(0, -0.4, 0)), v3(-1.22, P + 0.1, 0.7), v3(aL.Wr[0] - 0.03, P + 0.04, aL.Wr[2] + 0.02), v3(aL.Wr[0] - 0.031, aL.Wr[1] + 0.03, aL.Wr[2] + 0.15)], 0.0022, M(0x3b78c2, { roughness: 0.5 }), cables, { radial: 6, seg: 60 });
-    K.tube([mIn.clone().add(v3(0, -0.1, 0)), mIn.clone().addScaledVector(side, 0.24).add(v3(0, -0.55, 0)), v3(-1.3, 0.66, 0.5), v3(-1.12, 0.62, -0.2), v3(aR.E[0] - 0.06, P - 0.02, aR.E[2] + 0.02), v3(aR.S[0] + 0.01, P + 0.1, -0.4)], 0.0045, M(0x2a2e33, { roughness: 0.5 }), cables, { radial: 6, seg: 70 }); }
+    K.tube([mIn, mIn.clone().addScaledVector(side, 0.2).add(v3(0, -0.3, 0)), v3(-1.3, P + 0.2, 0.62), v3(-0.9, P + 0.03, 0.36), v3(-0.78, P + 0.07, 0.27), v3(-0.72, P + 0.13, 0.17)], 0.0035, M(0x9aa3aa, { roughness: 0.6 }), cabE, { radial: 6, seg: 60 });
+    K.tube([mIn.clone().add(v3(0, -0.05, 0)), mIn.clone().addScaledVector(side, 0.22).add(v3(0, -0.4, 0)), v3(-1.22, P + 0.1, 0.7), v3(aL.Wr[0] - 0.03, P + 0.04, aL.Wr[2] + 0.02), v3(aL.Wr[0] - 0.031, aL.Wr[1] + 0.03, aL.Wr[2] + 0.15)], 0.0022, M(0x3b78c2, { roughness: 0.5 }), cabS, { radial: 6, seg: 60 });
+    K.tube([mIn.clone().add(v3(0, -0.1, 0)), mIn.clone().addScaledVector(side, 0.24).add(v3(0, -0.55, 0)), v3(-1.3, 0.66, 0.5), v3(-1.12, 0.62, -0.2), v3(aR.E[0] - 0.06, P - 0.02, aR.E[2] + 0.02), v3(aR.S[0] + 0.01, P + 0.1, -0.4)], 0.0045, M(0x2a2e33, { roughness: 0.5 }), cabN, { radial: 6, seg: 70 }); }
 
   // ---------------- carts and stations around the head of the table ----------------
   const carts = buildCarts(K);
@@ -66,6 +67,7 @@ export function createRoom(canvas, hooks = {}) {
   carts.ch.position.set(-2.78, 0, 0.0); carts.ch.rotation.y = 1.36; station('chart', carts.ch, [-2.78, 1.45, 0.0], [-1.82, 1.5, 0.18], [-2.78, 1.3, 0.0]);
   carts.stool.position.set(-1.6, 0, 0.05); scene.add(K.bake(carts.stool));
   buildSurgSide(K, scene);
+  const props = buildProps(K, scene, { cart: carts.ac, patient, P, camera, changed: dirty }); let readySet = false;
 
   // ---------------- lights ----------------
   scene.add(new THREE.HemisphereLight(0xf4f8ff, 0x8b9591, 0.3));
@@ -91,19 +93,31 @@ export function createRoom(canvas, hooks = {}) {
 
   // ---------------- camera ----------------
   const home = { cam: v3(-3.95, 2.85, -3.0), target: v3(-1.25, 0.8, 0.0) };
-  camera.position.copy(home.cam); controls.target.copy(home.target);
-  let fly = null;
-  function flyTo(id) { const s = id && stations[id] ? stations[id] : home; fly = { t: 0, c0: camera.position.clone(), t0: controls.target.clone(), c1: s.cam.clone(), t1: s.target.clone() }; }
+  // Extra framings. Each can have a second version for an upright phone, where the picture is tall and narrow.
+  const views = {
+    home: { wide: [home.cam, home.target], tall: [v3(-4.3, 3.3, -3.6), v3(-1.3, 0.75, -0.1)] },
+    patient: { wide: [v3(-1.85, 2.3, -1.0), v3(-0.66, 0.96, 0.0)], tall: [v3(-0.64, 2.72, -1.1), v3(-0.64, 0.95, 0.06)] },
+    head: { wide: [v3(-1.52, 1.62, -0.3), v3(-0.9, 1.1, 0.0)], tall: [v3(-1.62, 1.78, -0.26), v3(-0.9, 1.09, 0.0)] },
+    airway: { wide: [v3(-1.22, 1.72, -0.5), v3(-1.28, 0.93, -1.5)], tall: [v3(-1.2, 1.95, -0.55), v3(-1.28, 0.92, -1.47)] },
+    drugs: { wide: [stations.drugs.cam, stations.drugs.target], tall: [v3(-1.42, 2.05, 0.2), v3(-2.3, 0.93, -0.88)] },
+    chart: { wide: [stations.chart.cam, stations.chart.target] }, machine: { wide: [stations.machine.cam, stations.machine.target] },
+  };
+  const tall = () => camera.aspect < 0.8, viewOf = id => { const v = views[id] || views.home, a = (tall() && v.tall) || v.wide; return { cam: a[0], target: a[1] }; };
+  { const h = viewOf('home'); camera.position.copy(h.cam); controls.target.copy(h.target); }
+  let fly = null, viewId = 'home';
+  function flyTo(id, dur = 0.9) { viewId = id && views[id] ? id : 'home'; const s = viewOf(viewId); fly = { t: 0, dur, c0: camera.position.clone(), t0: controls.target.clone(), c1: s.cam.clone(), t1: s.target.clone() }; }
 
   // ---------------- picking ----------------
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null, hoverId = null; const pickRoots = Object.values(stations).map(s => s.group);
-  const pickAt = e => { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); const hit = ray.intersectObjects(pickRoots, true).find(h => h.object.visible); if (!hit) return null; for (let o = hit.object; o; o = o.parent) if (o.userData.station) return o.userData.station; return null; };
+  const hitAt = e => { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); const hit = ray.intersectObjects(pickRoots.concat(props.groups), true).find(h => { for (let o = h.object; o; o = o.parent) if (!o.visible) return false; return true; }); if (!hit) return null;
+    let prop = null, st = null; for (let o = hit.object; o; o = o.parent) { if (!prop && o.userData.prop) prop = o.userData.prop; if (!st && o.userData.station) st = o.userData.station; } return { prop, station: st }; };
+  const pickAt = e => { const h = hitAt(e); return h ? h.station : null; };
   canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; fly = null; });
-  canvas.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 7) { const id = pickAt(e); if (id && hooks.onPick) hooks.onPick(id); } down = null; });
+  canvas.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 7) { const h = hitAt(e); if (h && h.prop && hooks.onProp && hooks.onProp(h.prop)) { /* handled as a hands-on object */ } else if (h && h.station && hooks.onPick) hooks.onPick(h.station); } down = null; });
   canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || down) return; const id = pickAt(e); if (id !== hoverId) { hoverId = id; canvas.style.cursor = id ? 'pointer' : 'grab'; if (hooks.onHover) hooks.onHover(id); } });
 
   function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; const pr = quality === 2 ? Math.min(1.5, basePR) : quality === 0 ? Math.min(1, basePR) : basePR; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); if (composer) { composer.setPixelRatio(pr); composer.setSize(w, h); }
-    camera.aspect = w / h; camera.fov = w / h < 1 ? 62 : 46; applyView(true); }
+    const was = camera.aspect < 0.8; camera.aspect = w / h; camera.fov = w / h < 1 ? 62 : 46; applyView(true); if (was !== (camera.aspect < 0.8) && !fly) { const s = viewOf(viewId); camera.position.copy(s.cam); controls.target.copy(s.target); } }
   // Part of the view can be covered by a panel. The picture is shifted so the thing you are working on sits in the middle of what is still visible.
   const inset = { x: 0, y: 0, gx: 0, gy: 0 };
   function applyView(force) { const w = canvas.clientWidth, h = canvas.clientHeight, dx = inset.gx - inset.x, dy = inset.gy - inset.y; if (!force && Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return false; inset.x += dx * (force ? 1 : 0.18); inset.y += dy * (force ? 1 : 0.18);
@@ -113,6 +127,10 @@ export function createRoom(canvas, hooks = {}) {
 
   const v = new THREE.Vector3();
   function project(id) { const s = stations[id]; v.copy(s.anchor).project(camera); return { x: (v.x + 1) / 2 * canvas.clientWidth, y: (1 - v.y) / 2 * canvas.clientHeight, visible: v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 }; }
+
+  // Where a named point is on screen: a place on the patient ('finger', 'mouth' ...), a hands-on object ('scope', 'tube7.5' ...) or the suction gauge.
+  function pointOf(name) { return name === 'gauge' ? props.regAnchor() : props.props[name] ? props.anchor(name) : patient.point(name); }
+  function projectPoint(name) { const q = pointOf(name); if (!q) return { x: 0, y: 0, visible: false }; v.copy(q).project(camera); return { x: (v.x + 1) / 2 * canvas.clientWidth, y: (1 - v.y) / 2 * canvas.clientHeight, visible: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 }; }
 
   // Screen-space rectangle that encloses a station's visible parts (used by the tour spotlight).
   const boxes = {}, tb = new THREE.Box3();
@@ -127,11 +145,12 @@ export function createRoom(canvas, hooks = {}) {
   const idle = { breath: 0, bag: 1, bellows: 1, absorbent: 1 };
   function update(dt, st) {
     tAcc += dt; frames++;
-    if (fly) { fly.t = Math.min(1, fly.t + dt / 0.9); const k = fly.t * fly.t * (3 - 2 * fly.t); camera.position.lerpVectors(fly.c0, fly.c1, k); controls.target.lerpVectors(fly.t0, fly.t1, k); if (fly.t >= 1) fly = null; }
+    if (fly) { fly.t = Math.min(1, fly.t + dt / fly.dur); const k = fly.t * fly.t * (3 - 2 * fly.t); camera.position.lerpVectors(fly.c0, fly.c1, k); controls.target.lerpVectors(fly.t0, fly.t1, k); if (fly.t >= 1) fly = null; }
     applyView(false); controls.update();
-    const s = st || idle; patient.update(s, tAcc); machine.update(s);
-    const on = !!(s.mask || s.ett); circuit.visible = on; parked.visible = !on; cables.visible = !!s.monitors;
-    const sig = `${on}|${!!s.ett}|${!!s.monitors}|${!!s.draped}|${!!s.taped}`; if (sig !== last) { last = sig; shadowsDirty = true; }
+    const s = st || idle; patient.update(s, tAcc, dt); machine.update(s); props.update(dt);
+    if (!readySet && patient.headInfo) { readySet = true; props.readyPoses(patient.headInfo.crownX); for (const id in props.props) if (props.props[id].at === 'ready') props.go(id, 'ready', { instant: true }); }
+    const on = s.circuit == null ? !!(s.mask || s.ett) : !!s.circuit; circuit.visible = on; parked.visible = !on; cabE.visible = !!(s.monitors || s.ecg); cabS.visible = !!(s.monitors || s.probe); cabN.visible = !!(s.monitors || s.cuff);
+    const sig = `${on}|${!!s.ett}|${!!s.monitors}|${!!s.ecg}|${!!s.probe}|${!!s.cuff}|${!!s.draped}|${!!s.taped}`; if (sig !== last) { last = sig; shadowsDirty = true; }
     scrT += dt; if (scrT > 0.25 && s.drawScreens) { scrT = 0; s.drawScreens(machine.scr.image.getContext('2d'), machine.monScr.image.getContext('2d'), 512, 320); machine.scr.needsUpdate = true; machine.monScr.needsUpdate = true; }
     if (envPasses < 2 && frames > 1) { captureEnv(); envPasses++; }                 // second pass picks up the first bounce
     if (shadowsDirty) { renderer.shadowMap.needsUpdate = true; shadowsDirty = false; }
@@ -139,5 +158,5 @@ export function createRoom(canvas, hooks = {}) {
     // drop to a cheaper pipeline if this device cannot keep up
     if (frames > 40 && dt < 0.5) { slow = slow * 0.96 + (dt > 0.04 ? 1 : 0) * 0.04; if (slow > 0.7 && quality > 0) { quality--; slow = 0; frames = 0; resize(); } }
   }
-  return { update, flyTo, project, screenBox, setInset, resize, stations, camera, controls, setPatient: def => patient.setBuild(def), get quality() { return quality; }, debug: { renderer, scene, patient, machine } };
+  return { update, flyTo, project, projectPoint, pointOf, screenBox, setInset, resize, stations, views, camera, controls, props, twitch: n => patient.twitch(n), get view() { return viewId; }, get tall() { return tall(); }, setPatient: def => patient.setBuild(def), get quality() { return quality; }, debug: { renderer, scene, patient, machine } };
 }

@@ -45,10 +45,10 @@ const COMPS = {
     teach: 'After every intubation: CO2 on the capnograph for several breaths, breath sounds on both sides, chest rise. No CO2 means the tube is in the esophagus until proven otherwise. Take it out and ventilate by mask.' },
 };
 // ---------------------------------------------------------------- state
-let S = null, room = null, token = 0;
+let S = null, room = null, token = 0, ui = {};
 const pick = { pt: PATIENTS[0], mode: 'guided' };
 let sim = null;
-window.__or = { get sim() { return sim; }, get speed() { return S ? S.speed : 1; } };
+window.__or = { get sim() { return sim; }, get speed() { return S ? S.speed : 1; }, want: null };
 
 function range(drug) { const d = DRUGS[drug], r = RANGE[drug](S.def); const w = d.perKg ? S.pt.doseWt(drug) : 1; return { lo: r[0] * w, hi: r[1] * w, perKg: d.perKg, r, w }; }
 
@@ -59,17 +59,21 @@ function newCase(def, mode, opts) {
   Object.assign(sim, { airway: 'none', mode: 'bag', apl: 0, vapDial: 0, o2Flow: 0, airFlow: 0, n2oFlow: 0, standby: true, spo2: 97, peep: 0, tv: 0.5, rr: 12 });
   sim.lung = { o2: 0.145, n2o: 0, n2: 0.805, co2: 0.05, agent: 0 }; sim.insp = air(); sim.exp = air(); sim.body.agent = 0; sim.pt.vo2 = def.vo2 || 0.25;
   S = { def, mode, opts, pt: new Patient(def), speed: 1, ev: {}, log: [], flags: {}, maskOn: false, jaw: false, opa: false, intubated: null, cuff: false, attempts: 0, failed: 0,
-    mvBreaths: 0, tubeBreaths: 0, br: { lo: 0, up: false, pk: 0 }, lastBreathT: -99, minSpo2: 100, over: false, busy: null, fault: null, snap: {}, bigDose: [], tubeSize: null, autoBag: false, say: '', tofSeen: null, station: null, lma: false, sq: 0, sqPrev: false, sq0: 0, ventT: 0, comp: null };
+    mvBreaths: 0, tubeBreaths: 0, br: { lo: 0, up: false, pk: 0 }, lastBreathT: -99, minSpo2: 100, over: false, busy: null, fault: null, snap: {}, bigDose: [], tubeSize: null, autoBag: false, say: '', tofSeen: null, station: null, lma: false, sq: 0, sqPrev: false, sq0: 0, ventT: 0, comp: null,
+    mon: { probe: false, ecg: false, cuff: false }, nerve: false, kit: { scope: false, suction: false, tube: null }, hold: null, laryng: null, steth: null, heard: {}, mouthT: -9, pview: 'patient', dim: mode !== 'demo' && Math.random() < 0.25 };
   const cid = mode === 'demo' ? 'none' : opts.comp === 'random' ? Object.keys(COMPS)[Math.floor(Math.random() * 3)] : opts.comp; if (COMPS[cid]) S.comp = { id: cid, t0: null, active: false, endAt: null };
-  $('caseName').textContent = `${def.name} · ${def.age} ${def.sex} · ${def.proc}`;
+  $('caseName').textContent = `${def.name} · ${def.age} ${def.sex} · ${def.wt} kg`;
   document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', b.dataset.s === '1'));
-  $('feed').innerHTML = ''; $('debrief').hidden = true; $('start').hidden = true; $('caption').hidden = true; closePanel(); closeMachine();
-  hud.reset(); if (room) { room.flyTo(null); room.setPatient && room.setPatient(def); }
-  say(`${def.name} is on the table, awake, with an IV running. The team is waiting on you.`);
+  $('toast').innerHTML = ''; $('debrief').hidden = true; $('start').hidden = true; $('caption').hidden = true; $('bubble').hidden = true; $('lscope').hidden = true; document.body.classList.remove('scoping'); document.body.classList.toggle('demo', mode === 'demo'); closeMore(); closePanel(); closeMachine();
+  ui = { tubeK: 0, pose: {} }; hud.reset(); if (room) { room.props.reset(); room.flyTo(null); room.setPatient && room.setPatient(def); }
+  say(`${def.name} is on the table, awake, IV running.`);
   if (mode === 'demo') runDemo();
 }
 
-function say(text, cls) { if (!S) return; S.log.push({ t: sim.t, text, cls }); S.say = text; const f = $('feed'); f.appendChild(el('div', cls || '', text)); while (f.children.length > 2) f.firstChild.remove(); const node = f.lastChild; setTimeout(() => node.remove(), 9000); const sb = document.querySelector('#panelBody .say'); if (sb) sb.textContent = text; }
+// What happened, in one line at the top of the room. Things people say appear as a speech bubble by the patient's head.
+let toastT = 0, bubbleT = 0;
+function say(text, cls) { if (!S || S.quiet) return; S.log.push({ t: sim.t, text, cls }); S.say = text; const t = $('toast'); t.innerHTML = ''; t.appendChild(el('div', cls || '', text)); clearTimeout(toastT); toastT = setTimeout(() => { t.innerHTML = ''; }, 5600); }
+function speak(text, you) { if (!S || S.quiet) return; S.log.push({ t: sim.t, text: (you ? 'You: ' : S.def.name.split(' ')[0] + ': ') + text }); const b = $('bubble'); b.textContent = text; b.className = you ? 'you' : ''; b.hidden = false; clearTimeout(bubbleT); bubbleT = setTimeout(() => { b.hidden = true; }, 4200); }
 const mark = name => { if (S.ev[name] == null) { S.ev[name] = sim.t; return true; } return false; };
 const has = name => S.ev[name] != null;
 
@@ -112,7 +116,7 @@ function onBreath(vol) {
 function tick(dt) {
   const pt = S.pt;
   if (S.autoBag) sim.squeeze = (sim.t % 5) < 1.2;
-  stepComp(dt); applyAirway(); pt.step(dt, sim); sim.step(dt);
+  if (S.laryng) stepLaryng(dt); if (S.steth) stepListen(); stepComp(dt); applyAirway(); pt.step(dt, sim); sim.step(dt);
   const V = sim.pt.V, b = S.br; b.lo = Math.min(b.lo, V);
   if (!b.up && V > b.lo + 0.18) { b.up = true; b.pk = V; } else if (b.up) { if (V > b.pk) b.pk = V; if (V < b.pk - 0.13) { b.up = false; onBreath(b.pk - b.lo); b.lo = V; } }
   S.minSpo2 = Math.min(S.minSpo2, sim.spo2);
@@ -126,6 +130,7 @@ function tick(dt) {
   if (S.opts.fault && has('vent') && !S.fault && sim.t > S.ev.vent + 60) { const pool = FAULTS.filter(f => !['o2sensor', 'ett', 'crossover'].includes(f.id)); const f = pool[Math.floor(Math.random() * pool.length)]; f.apply(sim); S.fault = { f, t0: sim.t }; }
   if (S.fault && S.fault.fixedAt == null && sim.t > S.fault.t0 + 3 && S.fault.f.fixed(sim)) { S.fault.fixedAt = sim.t; say('Machine problem fixed: ' + S.fault.f.name.toLowerCase() + '.', 'good'); }
   if (S.busy && sim.t >= S.busy.t0 + S.busy.dur) { const done = S.busy.done; S.busy = null; $('busy').hidden = true; done(); refresh(); }
+  if (S.mouthT > 0 && sim.t > S.mouthT) S.mouthT = -9;
   if (sim.arrested && !S.over) { say('Cardiac arrest from hypoxia.', 'bad'); finish(); }
   const faultHold = S.fault && S.fault.fixedAt == null && sim.t < S.fault.t0 + 240;
   if (S.endAt && sim.t >= S.endAt && !faultHold && !S.over) finish();
@@ -133,215 +138,438 @@ function tick(dt) {
 
 // ---------------------------------------------------------------- actions
 function busy(label, dur, done) { S.busy = { label, t0: sim.t, dur, done }; $('busyTxt').textContent = label; $('busy').hidden = false; }
+function sensor(k, msg) { if (S.mon[k]) return; S.mon[k] = true; ui.flash = k; sfx.snap(); if (k === 'cuff') S.pt.nibp.on = true; const all = S.mon.probe && S.mon.ecg && S.mon.cuff; if (all && mark('monitors')) say('All three monitors on. Baseline first.', 'good'); else say(msg); }
+// ---- laryngoscopy. It runs on the case clock, so the patient is not breathing while you work.
+function startLaryng(auto) {
+  const pt = S.pt; if (S.intubated || S.laryng) return;
+  if (!S.kit.scope) return say('Your laryngoscope is still on the airway cart.', 'bad'); if (!S.kit.tube) return say('No tube is ready. Prepare one at the airway cart.', 'bad');
+  if (pt.conscious) { S.failed++; mark('intubAttempt'); return say('The patient is awake, gags and pushes your hand away.', 'bad'); }
+  S.attempts++; mark('intubAttempt'); S.snap.tofAtAttempt = S.snap.tofAtAttempt == null ? pt.tof : S.snap.tofAtAttempt; S.maskOn = false; S.lma = false; S.jaw = false; pt.stim = 1; sim.squeeze = false; S.autoBag = false;
+  const c = S.comp, eso = !!(c && c.id === 'eso' && c.t0 == null), poor = !!(S.def.ramp && !S.ramped);
+  S.laryng = { t0: sim.t, auto: !!auto, phase: 'in', lift: 0, view: 0, max: poor ? 0.3 : eso ? 0.56 : 1, eso, poor, passT: null, res: null };
+  if (!auto) { S.speed = 1; document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', b.dataset.s === '1')); }
+}
+function stepLaryng(dt) {
+  const L = S.laryng, t = sim.t - L.t0;
+  if (L.phase === 'in' && t >= 2.2) L.phase = 'view';
+  if (L.phase === 'view') { if (L.auto) L.lift = Math.min(1, L.lift + dt / 7); L.view = Math.min(L.max, L.lift * 1.12); if (L.auto && (L.lift >= 1 || (L.view >= 0.85 && t > 8))) passTube(); }
+  if (L.phase === 'tube' && sim.t >= L.passT + 3) seatTube();
+  if (L.phase === 'out' && sim.t >= L.outT + 1.2) S.laryng = null;
+}
+function passTube() {
+  const L = S.laryng, pt = S.pt; if (!L || L.phase !== 'view') return;
+  if (pt.tof > 1) return endLaryng('The cords are moving and the patient coughs on the blade. Scope out, mask ventilate.');
+  if (L.poor) return endLaryng('Only the tip of the epiglottis. The tube will not pass. Mask, then fix the position.');
+  if (!L.eso && L.view < 0.72) { if (!L.auto) say('You cannot see the cords yet. Lift more.'); return; }
+  L.phase = 'tube'; L.passT = sim.t; L.res = L.eso ? 'eso' : 'ett'; sfx.slide();
+}
+function seatTube() {
+  const L = S.laryng, c = S.comp; S.sq0 = S.sq; S.ventT = 0; S.cuff = false; S.tubeBreaths = 0; S.heard = {}; S.pview = 'head';
+  if (L.res === 'eso') { c.t0 = sim.t; c.active = true; S.intubated = 'eso'; mark('esoIntub'); say('Tube in by feel, 22 cm at the teeth. Circuit on.'); }
+  else { S.intubated = 'ett'; mark('intub'); say('Tube through the cords, 22 cm at the teeth. Circuit on.', 'good'); }
+  L.phase = 'out'; L.outT = sim.t;
+}
+function endLaryng(msg, cls = 'bad') { const L = S.laryng; if (!L || L.phase === 'out') return; S.failed++; L.res = null; L.phase = 'out'; L.outT = sim.t; say(msg, cls); }
+// ---- listening over the chest and stomach. One breath is given with the bag while the stethoscope is on the spot.
+function stepListen() {
+  const st = S.steth, t = sim.t - st.t0; if (sim.mode === 'bag') sim.squeeze = t > 0.5 && t < 1.7;
+  if (!st.snd && t > 0.55) { st.snd = true; const eso = S.intubated === 'eso'; if (st.spot === 'stomach') { if (eso) sfx.gurgle(); } else if (!eso) sfx.breath(); }
+  st.pk = Math.max(st.pk == null ? -9 : st.pk, sim.pt.V); if (st.v0 == null) st.v0 = sim.pt.V;
+  if (t < 3) return; S.steth = null; sim.squeeze = false; if (sim.mode === 'bag' && S.intubated !== 'eso' && st.pk - st.v0 < 0.1) { say(sim.apl < 8 ? 'No breath went in: the APL valve is open, so the bag has no pressure. Close it to 20.' : 'No breath went in. Check the bag and the oxygen flow.', 'bad'); return; }
+  const eso = S.intubated === 'eso', chest = st.spot !== 'stomach', side = st.spot === 'chestL' ? 'Left' : 'Right';
+  S.heard[st.spot] = true;
+  if (eso) { say(chest ? `${side} chest: no breath sounds. Flat capnograph.` : 'Stomach: gurgling with the breath.', 'bad'); if (!chest || (S.heard.chestL && S.heard.chestR)) { if (mark('esoSeen')) say('No CO2, no breath sounds, gurgling over the stomach. The tube is in the esophagus.', 'bad'); } return; }
+  say(chest ? `${side} chest: clear air entry.` : 'Stomach: quiet.', 'good');
+  if (S.heard.chestL && S.heard.chestR && S.heard.stomach && S.tubeBreaths >= 2 && mark('confirm')) say('CO2 on every breath, both lungs, quiet stomach. The tube is in the trachea.', 'good');
+}
 const A = {
   chart() { mark('chart'); },
-  id() { mark('id'); say(`"${S.def.name}, ${S.def.dob}." It matches the ID band.`); },
-  allergy() { mark('allergy'); say(`Allergies: ${S.def.allergies.toLowerCase()}. Procedure and consent match. Last ate: ${S.def.npo.toLowerCase()}.`); },
-  airwayExam() { mark('airwayExam'); say('Airway: ' + S.def.airway + '.'); },
-  iv() { mark('iv'); say('The IV flushes easily with no swelling or pain.'); },
-  position() { mark('position'); S.ramped = true; say(S.def.ramp ? 'Ramped: ear level with the sternal notch. This will help both the view and the oxygen reserve.' : 'Head on the pillow in the sniffing position.'); },
-  monitors() { if (has('monitors')) return; busy('Applying pulse oximeter, ECG and blood pressure cuff…', 14, () => { mark('monitors'); S.pt.nibp.on = true; say('Monitors on. First blood pressure is cycling.'); }); },
-  nibp() { if (!has('monitors')) return say('The cuff is not on yet.'); S.pt.cycleNibp(); say('Blood pressure cuff inflating…'); },
-  mask() { if (S.intubated) return; if (S.lma) return say('Take the supraglottic airway out first.'); S.maskOn = !S.maskOn; if (S.maskOn) { mark('mask'); S.snap.o2AtMask = sim.o2Flow; say(sim.o2Flow < 5 ? 'Mask on, but the bag is barely filling. Check the oxygen flow on the machine.' : 'Mask on with a tight seal. "Take normal, deep breaths."'); } else say('Mask off.'); },
-  jaw() { S.jaw = !S.jaw; say(S.jaw ? 'Jaw lifted forward, mask held with a firm seal.' : 'Released the jaw lift.'); },
-  opa() { if (S.pt.conscious) return say('The patient is awake and gags on the oral airway. Take it out.', 'bad'); S.opa = true; mark('opa'); say('Oral airway in. The tongue is off the back of the throat.'); },
-  loc() { const pt = S.pt; if (pt.conscious) say(pt.Ce.propofol > 0.2 ? 'Drowsy, but the eyes open when you call the name.' : `"I'm still awake."`); else { mark('locCheck'); say('No response to voice, no lash reflex. The patient is breathing ' + (pt.drive > 0.05 ? 'shallowly.' : 'not at all: apneic.')); } },
+  id() { mark('id'); speak(`“${S.def.name}. ${S.def.dob}.”`); say('Name and date of birth match the band.', 'good'); },
+  allergy() { const d = S.def; mark('allergy'); speak(`“${/^No known/.test(d.allergies) ? 'No allergies' : 'I’m allergic to ' + d.allergies.toLowerCase().replace(/\s*\(.*\)/, '')}. It’s my gallbladder today. ${d.npo.replace(/^Solids (\d+) h ago, water (\d+) h ago$/, 'I ate $1 hours ago and had water $2 hours ago')}.”`); },
+  airwayExam() { mark('airwayExam'); S.mouthT = sim.t + 3; speak('“Open wide and stick out your tongue.”', true); say(S.def.airway.replace(/^(.)/, c => c.toUpperCase()) + '.'); },
+  iv() { mark('iv'); say('IV flushes easily. No swelling, no pain.', 'good'); },
+  position() { mark('position'); S.ramped = true; say(S.def.ramp ? 'Ramped: ear level with the sternal notch.' : 'Head on the pillow, sniffing position.', 'good'); },
+  probe() { sensor('probe', 'Pulse oximeter on the finger.'); }, ecg() { sensor('ecg', 'ECG leads on.'); }, cuffOn() { sensor('cuff', 'Blood pressure cuff on. First reading is cycling.'); },
+  monitors() { if (has('monitors')) return; for (const k of ['probe', 'ecg', 'cuff']) S.mon[k] = true; S.pt.nibp.on = true; mark('monitors'); say('Monitors on. First blood pressure is cycling.'); },
+  nibp() { if (!S.mon.cuff) return say('The cuff is not on yet.'); S.pt.cycleNibp(); say('Cuff inflating…'); },
+  mask() { if (S.intubated) return; if (S.lma) return say('Take the supraglottic airway out first.'); S.maskOn = !S.maskOn; if (S.maskOn) { mark('mask'); S.snap.o2AtMask = sim.o2Flow; if (sim.o2Flow < 5) say('Mask on, but the bag is barely filling. Check the oxygen flow.', 'bad'); else { if (S.pt.conscious) speak('“Normal, deep breaths.”', true); say('Mask on with a tight seal.'); } } else say('Mask off.'); },
+  jaw() { S.jaw = !S.jaw; say(S.jaw ? 'Jaw lifted forward, two-hand seal.' : 'Jaw released.'); },
+  opa() { if (S.pt.conscious) return say('The patient is awake and gags on it. Take it out.', 'bad'); S.opa = true; mark('opa'); say('Oral airway in. Tongue is off the back of the throat.'); },
+  loc() { const pt = S.pt; if (pt.conscious) { if (pt.Ce.propofol > 0.2) say('Drowsy, but the eyes open to voice.'); else speak('“I’m still awake.”'); } else { mark('locCheck'); say('No response, no lash reflex. ' + (pt.drive > 0.05 ? 'Breathing is shallow.' : 'Not breathing.')); } },
   tape() { if (S.pt.conscious) return say('Not while the patient is awake.'); mark('tape'); say('Eyes taped closed.'); },
-  tof() { const pt = S.pt; if (!has('monitors')) return say('Put the monitors and nerve stimulator on first.'); if (pt.conscious && pt.block < 0.3) return say('Train-of-four on an awake patient hurts. Wait until they are asleep.'); S.tofSeen = { n: pt.tof, t: sim.t }; if (pt.tof === 0) mark('tof0'); say(`Train-of-four: ${pt.tof} of 4 twitches.` + (pt.tof === 0 ? ' Fully relaxed.' : '')); },
-  intubate() {
-    const pt = S.pt; if (S.intubated) return;
-    if (pt.conscious) { S.failed++; mark('intubAttempt'); return say('The patient is awake, gags and pushes your hand away.', 'bad'); }
-    S.attempts++; mark('intubAttempt'); S.snap.tofAtAttempt = S.snap.tofAtAttempt == null ? pt.tof : S.snap.tofAtAttempt; S.maskOn = false; S.lma = false; pt.stim = 1;
-    busy('Laryngoscopy…', 22, () => {
-      if (pt.tof > 1) { S.failed++; return say('The cords are moving and the patient coughs against the blade. Attempt abandoned. Mask ventilate.', 'bad'); }
-      if (S.def.ramp && !S.ramped) { S.failed++; return say('Poor view: only the tip of the epiglottis. Could not pass the tube. Mask ventilate and improve the position.', 'bad'); }
-      const c = S.comp; S.sq0 = S.sq; S.ventT = 0;
-      if (c && c.id === 'eso' && c.t0 == null) { c.t0 = sim.t; c.active = true; S.intubated = 'eso'; S.cuff = false; S.tubeBreaths = 0; mark('esoIntub'); return say('Only part of the cords in view. The tube goes in by feel, 22 cm at the teeth. Circuit attached.'); }
-      S.intubated = 'ett'; S.cuff = false; S.tubeBreaths = 0; mark('intub'); say('Tube through the cords, 22 cm at the teeth. Circuit attached.', 'good');
-    });
-  },
-  cuff() { if (!S.intubated) return; S.cuff = true; mark('cuff'); say('Cuff inflated until the leak stops.'); },
-  confirm() { if (!S.intubated) return; const tried = S.tubeBreaths >= 2 || S.sq - S.sq0 >= 2 || S.ventT > 10; if (!tried) return say('Give a couple of breaths first, then look for CO2, listen to both sides and watch the chest.');
-    if (S.intubated === 'eso') { mark('esoSeen'); return say('No CO2 on the capnograph. No breath sounds over either lung, gurgling over the stomach, and the chest is not rising. The tube is in the esophagus.', 'bad'); }
-    if (S.tubeBreaths < 2) return say('Give a couple of breaths first, then look for CO2, listen to both sides and watch the chest.'); mark('confirm'); say('CO2 waveform on every breath, breath sounds equal on both sides, chest rising.', 'good'); },
-  secure() { if (!S.intubated) return; mark('secure'); say('Tube taped at 22 cm.'); },
-  extubate() { if (!S.intubated) return; const was = S.intubated; S.intubated = null; S.cuff = false; S.maskOn = true; sim.mode = 'bag';
-    if (was === 'eso') { const c = S.comp; c.active = false; c.endAt = sim.t; mark('esoOut'); say('Tube out. Mask back on with 100% oxygen. Ventilate before you try again.', 'good'); }
+  tof() { const pt = S.pt; if (!has('monitors')) return say('Put the monitors on first.'); if (pt.conscious && pt.block < 0.3) return say('Train-of-four hurts when you are awake. Wait until they are asleep.'); S.nerve = true; S.tofSeen = { n: pt.tof, t: sim.t }; ui.twitch = { n: pt.tof, at: performance.now() }; if (room) room.twitch(pt.tof); sfx.twitch(pt.tof); if (pt.tof === 0) mark('tof0'); say(`Train-of-four: ${pt.tof} of 4 twitches.` + (pt.tof === 0 ? ' Fully relaxed.' : ''), pt.tof === 0 ? 'good' : ''); },
+  intubate() { startLaryng(true); },
+  scopeIn() { startLaryng(false); },
+  pass() { passTube(); },
+  stopScope() { endLaryng('Scope out. Mask back on and ventilate.', ''); },
+  cuff() { if (!S.intubated) return; S.cuff = true; mark('cuff'); sfx.air(); say('Cuff up until the leak stops.'); },
+  listen(spot) { if (!S.intubated || S.steth) return; if (sim.mode !== 'bag' && S.tubeBreaths < 1) return say('Give a breath first.'); S.steth = { spot, t0: sim.t }; },
+  confirm() { if (!S.intubated) return; const tried = S.tubeBreaths >= 2 || S.sq - S.sq0 >= 2 || S.ventT > 10; if (!tried) return say('Give a couple of breaths first, then look for CO2 and listen.');
+    if (S.intubated === 'eso') { mark('esoSeen'); return say('No CO2, no breath sounds, gurgling over the stomach. The tube is in the esophagus.', 'bad'); }
+    if (S.tubeBreaths < 2) return say('Give a couple of breaths first, then look for CO2 and listen.'); S.heard = { chestL: true, chestR: true, stomach: true }; mark('confirm'); say('CO2 on every breath, both lungs, quiet stomach. The tube is in the trachea.', 'good'); },
+  secure() { if (!S.intubated) return; mark('secure'); S.secured = true; say('Tube taped at 22 cm.'); },
+  extubate() { if (!S.intubated) return; const was = S.intubated; S.intubated = null; S.cuff = false; S.secured = false; S.heard = {}; S.steth = null; S.maskOn = true; sim.mode = 'bag';
+    if (was === 'eso') { const c = S.comp; c.active = false; c.endAt = sim.t; mark('esoOut'); say('Tube out. Mask on, 100% oxygen. Ventilate before you try again.', 'good'); }
     else { S.flags.pulledGood = true; say('You removed a tube that was in the trachea. Mask back on.', 'bad'); } },
-  help() { if (mark('help')) say('You call for help. A second provider is on the way with the difficult airway cart.'); },
+  help() { if (mark('help')) { speak('“I need help in here, now.”', true); say('Help is coming with the difficult airway cart.'); } },
   larson() { if (S.intubated) return; if (S.pt.conscious) return say('The patient is awake. Not now.'); if (!S.maskOn) return say('Put the mask on first.'); S.jaw = true; mark('larson'); const ok = sim.apl >= 10 && sim.o2Flow >= 6;
-    say(ok ? 'Firm pressure in the notch behind both ear lobes, jaw forward, tight seal, steady pressure held on the bag with 100% oxygen.' : sim.apl < 10 ? 'Jaw forward and mask sealed, but the APL valve is open so the bag holds no pressure. Close it to 20–30 cmH2O.' : 'Jaw forward and mask sealed, but the oxygen flow is too low to keep the bag full.'); },
-  lma() { if (S.intubated) return; if (S.pt.conscious) return say('The patient is awake and gags. Not yet.', 'bad'); if (S.lma) { S.lma = false; S.maskOn = true; return say('Supraglottic airway removed. Mask back on.'); }
-    S.lma = true; S.maskOn = false; mark('lma'); const c = S.comp; say(c && c.active && c.id === 'spasm' ? 'The supraglottic airway seats well, but the cords are shut beneath it. Still no air movement.' : 'Supraglottic airway seated, cuff inflated, circuit attached. Squeeze the bag.'); },
-  suction() { mark('suction'); say('Suction on, tubing occluded: strong pull. Yankauer within reach.'); },
-  scope() { mark('scope'); say('Laryngoscope light is bright. Blade locked on the handle.'); },
-  tube(size) { S.tubeSize = size; mark('tubeReady'); say(`Size ${size} tube with stylet, cuff tested, syringe attached. A half size smaller is beside it.`); },
+    say(ok ? 'Firm pressure behind both ear lobes, jaw forward, steady pressure on the bag.' : sim.apl < 10 ? 'The APL valve is open, so the bag holds no pressure. Close it to 20–30.' : 'Oxygen flow is too low to keep the bag full.', ok ? '' : 'bad'); },
+  lma() { if (S.intubated) return; if (S.pt.conscious) return say('The patient is awake and gags. Not yet.', 'bad'); if (S.lma) { S.lma = false; S.maskOn = true; return say('Supraglottic airway out. Mask back on.'); }
+    S.lma = true; S.maskOn = false; mark('lma'); const c = S.comp; say(c && c.active && c.id === 'spasm' ? 'It seats well, but the cords are shut beneath it. Still no air.' : 'Supraglottic airway seated, cuff up, circuit on. Squeeze the bag.'); },
+  suction() { mark('suction'); S.kit.suction = true; say('Suction is strong. Yankauer at the head of the bed.', 'good'); },
+  scope() { mark('scope'); S.kit.scope = true; S.dim = false; say('Light is bright, blade locked. Scope at the head of the bed.', 'good'); },
+  tube(size) { S.tubeSize = size; S.kit.tube = size; mark('tubeReady'); say(`Size ${size} tube ready: cuff tested, stylet in.`, 'good'); },
   give(drug, amount) {
     const d = DRUGS[drug], rg = range(drug); if (!(amount > 0)) return;
     if (amount > rg.hi * 2) S.bigDose.push({ drug, amount });
     if (mark('d_' + drug)) S.snap['first_' + drug] = { amount, eto2: sim.m.eto2 || sim.lung.o2 * 100, monitors: has('monitors'), mv: has('mv'), loc: has('locCheck'), mask: S.maskOn };
-    S.pt.give(drug, amount); say(`${d.name} ${amount} ${d.unit} given (${r1(amount / d.conc)} mL).`);
+    S.pt.give(drug, amount); sfx.push(); say(`${d.name} ${amount} ${d.unit} in (${r1(amount / d.conc)} mL).`);
   },
 };
-function act(name, ...args) { if (!S || S.over || S.busy) return; A[name](...args); refresh(); }
+const DURING_SCOPE = { pass: 1, stopScope: 1, help: 1 };
+function act(name, ...args) { if (!S || S.over || S.busy) return; if (S.laryng && !DURING_SCOPE[name]) return; if (S.steth && name !== 'help') return; A[name](...args); refresh(); }
 
-// ---------------------------------------------------------------- stations and panels
-const STN = { chart: 'Chart', patient: 'Patient', drugs: 'Drug cart', airway: 'Airway cart', machine: 'Anesthesia machine' };
+// ---------------------------------------------------------------- stations
+// Chart and drugs are documents, so they open as a sheet. The patient and the airway cart are worked on directly in the room.
+const STN = { chart: 'Chart', patient: 'Patient', drugs: 'Drug cart', airway: 'Airway cart', machine: 'Anesthesia machine' }, SHEET = { chart: 1, drugs: 1 };
 function openStation(id) {
-  if (!S) return; if (id === 'machine') { closePanel(); if (room) room.flyTo('machine'); return openMachine(); }
-  S.station = id; $('panel').hidden = false; document.body.classList.add('panel-open'); $('panelTitle').textContent = STN[id]; if (room) room.flyTo(id); if (id === 'chart') mark('chart'); renderPanel();
+  if (!S || S.laryng) return; closeMore(); if (S.hold && id !== 'airway') putBack();
+  if (id === 'machine') { closePanel(); S.station = 'machine'; if (room) room.flyTo('machine'); return openMachine(); }
+  if (S.station === id && !SHEET[id]) { S.station = null; closePanel(); if (room) room.flyTo(null); return; }      // tapping the station you are at steps back to the room
+  closeMachine(); S.station = id; const sheet = !!SHEET[id]; $('panel').hidden = !sheet; document.body.classList.toggle('panel-open', sheet); $('panelTitle').textContent = STN[id];
+  if (id === 'patient') S.pview = has('monitors') ? 'head' : 'patient';
+  if (room) room.flyTo(id === 'patient' ? S.pview : id); if (id === 'chart') mark('chart'); renderPanel(); renderTray();
 }
-function closePanel() { if (S) S.station = null; $('panel').hidden = true; document.body.classList.remove('panel-open'); }
+function closePanel() { if (S && SHEET[S.station]) S.station = null; $('panel').hidden = true; document.body.classList.remove('panel-open'); }
+function leave() { closeMore(); if (S) { if (S.hold) putBack(); S.station = null; } closePanel(); if (room) room.flyTo(null); renderTray(); }
 function openMachine() { const f = $('machineFrame'); if (!f.src) f.src = 'machine.html?embed=1'; $('machineWrap').hidden = false; document.body.classList.add('at-machine'); mark('machineOpen'); }
-function closeMachine() { $('machineWrap').hidden = true; document.body.classList.remove('at-machine'); $('fixList').hidden = true; }
-const btn = (label, name, done, args = []) => { const b = el('button', done ? 'done' : '', label); b.onclick = () => act(name, ...args); return b; };
+function closeMachine() { $('machineWrap').hidden = true; document.body.classList.remove('at-machine'); $('fixList').hidden = true; if (S && S.station === 'machine') S.station = null; }
+function setPview(v, byUser) { if (!S || S.pview === v) return; S.pview = v; if (byUser) ui.userView = performance.now(); if (room && S.station === 'patient') room.flyTo(v, 0.7); renderTray(); }
+
 function renderPanel() {
-  if (!S || !S.station) return; const body = $('panelBody'), d = S.def, pt = S.pt, id = S.station; const keep = body.scrollTop; body.innerHTML = '';
-  const sec = (title, nodes) => { body.appendChild(el('h3', '', title)); const w = el('div', 'acts'); nodes.filter(Boolean).forEach(n => w.appendChild(n)); body.appendChild(w); };
-  if (id !== 'chart' && id !== 'drugs') body.appendChild(el('div', 'say', S.say));
+  if (!S || !SHEET[S.station]) return; const body = $('panelBody'), d = S.def, pt = S.pt, id = S.station; const keep = body.scrollTop; body.innerHTML = '';
   if (id === 'chart') {
-    body.appendChild(el('dl', 'kv', `<dt>Name</dt><dd>${d.name}</dd><dt>Date of birth</dt><dd>${d.dob} (${d.age})</dd><dt>Sex</dt><dd>${d.sex === 'M' ? 'Male' : 'Female'}</dd><dt>Weight</dt><dd>${d.wt} kg</dd><dt>Height</dt><dd>${d.ht} cm (${Math.floor(d.ht / 2.54 / 12)}'${Math.round(d.ht / 2.54 % 12)}")</dd><dt>Procedure</dt><dd>${d.proc}</dd><dt>ASA class</dt><dd>${d.asa}</dd><dt>Allergies</dt><dd>${d.allergies}</dd><dt>Fasting</dt><dd>${d.npo}</dd><dt>History</dt><dd>${d.hx.join('<br>')}</dd><dt>Medications</dt><dd>${d.meds}</dd><dt>Airway exam</dt><dd>${d.airway}</dd><dt>Labs</dt><dd>${d.labs}</dd><dt>Baseline</dt><dd>BP ${Math.round(d.map + 30)}/${Math.round(d.map - 15)}, HR ${d.hr}, SpO2 97% on room air</dd>`));
-    body.appendChild(el('h3', '', 'Work out before you start'));
-    const c = el('div', 'calc', `Ideal body weight <input id="ibwIn" inputmode="decimal" placeholder="kg"> kg <button id="ibwGo">Check</button><span id="ibwOut"></span>`); body.appendChild(c);
+    const flag = /^No known/.test(d.allergies) ? '' : ' class="flag"';
+    body.appendChild(el('dl', 'kv', `<dt>Name</dt><dd>${d.name}</dd><dt>Born</dt><dd>${d.dob} (${d.age})</dd><dt>Sex</dt><dd>${d.sex === 'M' ? 'Male' : 'Female'}</dd><dt>Weight</dt><dd><b>${d.wt} kg</b></dd><dt>Height</dt><dd>${d.ht} cm (${Math.floor(d.ht / 2.54 / 12)}'${Math.round(d.ht / 2.54 % 12)}")</dd><dt>Procedure</dt><dd>${d.proc}</dd><dt>ASA class</dt><dd>${d.asa}</dd><dt>Allergies</dt><dd${flag}>${d.allergies}</dd><dt>Fasting</dt><dd>${d.npo}</dd><dt>History</dt><dd>${d.hx.join('<br>')}</dd><dt>Medications</dt><dd>${d.meds}</dd><dt>Airway</dt><dd>${d.airway}</dd><dt>Labs</dt><dd>${d.labs}</dd><dt>Baseline</dt><dd>BP ${Math.round(d.map + 30)}/${Math.round(d.map - 15)}, HR ${d.hr}, SpO2 97% on room air</dd>`));
+    body.appendChild(el('h3', '', 'Work it out'));
+    const c = el('div', 'calc', `Ideal body weight <input id="ibwIn" inputmode="decimal" placeholder="kg" value="${S.ibwGuess || ''}"> kg <button id="ibwGo">Check</button><span id="ibwOut"></span>`); body.appendChild(c);
     c.querySelector('#ibwGo').onclick = () => { const v = parseFloat(c.querySelector('#ibwIn').value); if (!(v > 0)) return; S.ibwGuess = v; const ok = Math.abs(v - pt.ibw) <= 2; c.querySelector('#ibwOut').textContent = S.mode === 'exam' ? 'Noted.' : ok ? `Correct (${r1(pt.ibw)} kg).` : 'Not quite. Check the formula below.'; };
-    if (S.mode !== 'exam') body.appendChild(el('div', 'note', `Ideal body weight: ${d.sex === 'M' ? '50' : '45.5'} kg + 2.3 kg for every inch over 5 feet. Tidal volume is 6 to 8 mL per kg of <b>ideal</b> weight, not actual weight.` + (pt.obese ? ' In obesity, induction drugs are usually dosed to lean or ideal weight; succinylcholine to actual weight.' : '') + (elderly(d) ? ' Older patients need smaller induction doses and drop their pressure more.' : '')));
-  }
-  if (id === 'patient') {
-    const awake = pt.conscious;
-    sec('Before induction', [btn('Introduce yourself; check name and date of birth against the ID band', 'id', has('id')), btn('Confirm allergies, procedure and fasting', 'allergy', has('allergy')), btn('Quick airway exam', 'airwayExam', has('airwayExam')), btn('Flush the IV', 'iv', has('iv')),
-      btn(d.ramp ? 'Position: build a ramp under the shoulders and head' : 'Position: sniffing position', 'position', has('position')), btn('Apply monitors: pulse oximeter, ECG, blood pressure cuff', 'monitors', has('monitors'))]);
-    const hold = el('button', 'hold', 'Hold to squeeze the bag'); const set = v => { if (S && !S.over) { sim.squeeze = v; hold.classList.toggle('down', v); } };
-    hold.onpointerdown = e => { e.preventDefault(); hold.setPointerCapture(e.pointerId); set(true); }; hold.onpointerup = hold.onpointercancel = () => set(false);
-    sec('Mask and breathing', [!S.intubated && !S.lma && btn(S.maskOn ? 'Take the mask off' : 'Place the mask with a tight seal', 'mask', false), !S.intubated && btn(S.jaw ? 'Release jaw lift' : 'Jaw lift and two-hand mask seal', 'jaw', S.jaw), !S.intubated && btn('Insert an oral airway', 'opa', S.opa),
-      btn('Check response: voice and lash reflex', 'loc', has('locCheck')), btn('Tape the eyes', 'tape', has('tape')), hold, el('div', 'note', `Last breath: ${sim.standby ? '--' : Math.round(sim.m.tve * 1000) + ' mL'} · peak ${sim.standby ? '--' : Math.round(sim.m.ppeak)} cmH2O · APL ${sim.apl === 0 ? 'open' : sim.apl + ' cmH2O'} · end-tidal O2 ${sim.standby ? '--' : Math.round(sim.m.eto2 || 0) + '%'}`)]);
-    sec('Intubation', [btn('Check train-of-four', 'tof', false), !S.intubated && btn('Laryngoscopy and intubate', 'intubate', false), S.intubated && btn('Inflate the cuff', 'cuff', S.cuff), S.intubated && btn('Confirm placement: CO2, breath sounds, chest rise', 'confirm', has('confirm')), S.intubated && btn('Secure the tube', 'secure', has('secure')), S.intubated && btn('Take the tube out', 'extubate', false)]);
-    sec('If it goes wrong', [btn('Call for help', 'help', has('help')), !S.intubated && btn('Jaw thrust behind the ear lobes with steady pressure on the bag', 'larson', false), !S.intubated && btn(S.lma ? 'Remove the supraglottic airway' : 'Insert a supraglottic airway (rescue)', 'lma', S.lma)]);
-    sec('Blood pressure cuff', [btn('Cycle the cuff now', 'nibp', false)]);
-    const iw = el('div', 'acts'); iw.style.gridTemplateColumns = 'repeat(3, 1fr)'; [[60, 'Every 1 min'], [150, 'Every 2.5 min'], [300, 'Every 5 min']].forEach(([s, l]) => { const b = el('button', pt.nibp.interval === s ? 'done' : '', l); b.onclick = () => { pt.nibp.interval = s; mark('nibpFast'); renderPanel(); }; iw.appendChild(b); }); body.appendChild(iw);
-    void awake;
-  }
-  if (id === 'airway') {
-    sec('Check before you start', [btn('Suction: on, strong, within reach', 'suction', has('suction')), btn('Laryngoscope: light works, blade locked', 'scope', has('scope'))]);
-    body.appendChild(el('h3', '', 'Prepare a tracheal tube')); const w = el('div', 'acts'); ['6.5', '7.0', '7.5', '8.0'].forEach(sz => { const b = btn(`Size ${sz}`, 'tube', S.tubeSize === sz, [sz]); w.appendChild(b); }); w.style.gridTemplateColumns = 'repeat(4, 1fr)'; body.appendChild(w);
-    if (S.mode !== 'exam') body.appendChild(el('div', 'note', 'Always have suction, a working laryngoscope, a tube and one a half size smaller, and a backup plan before the first drug goes in.'));
+    if (S.mode !== 'exam') body.appendChild(el('div', 'note', `${d.sex === 'M' ? '50' : '45.5'} kg + 2.3 kg for every inch over 5 feet. Tidal volume is 6–8 mL per kg of <b>ideal</b> weight.` + (pt.obese ? ' In obesity, dose induction drugs to lean or ideal weight; succinylcholine to actual weight.' : '') + (elderly(d) ? ' Older patients need smaller doses and drop their pressure more.' : '')));
   }
   if (id === 'drugs') {
-    body.appendChild(el('div', 'note', `${d.name}: <b>${d.wt} kg</b>, ${d.ht} cm, ${d.age} years. Type the dose you want. The syringe volume is worked out from the concentration on the label.`));
+    body.appendChild(el('div', 'note', `<b>${d.wt} kg</b> · ${d.ht} cm · ${d.age} y. Type the dose. The syringe shows the volume.`));
     GROUPS.forEach(([g, list]) => { body.appendChild(el('h3', '', g)); list.forEach(k => {
-      const dr = DRUGS[k], rg = range(k), n = pt.given.filter(x => x.drug === k).reduce((a, x) => a + x.amount, 0);
-      const c = el('div', 'drug', `<i style="background:${dr.label}"></i><div><b>${dr.name}</b><small>${dr.conc} ${dr.unit}/mL · ${dr.cls}${n ? ' · given ' + n + ' ' + dr.unit : ''}</small></div><div class="dose"><input inputmode="decimal" aria-label="${dr.name} dose"> ${dr.unit} <button>Give</button></div><div class="ml">${S.mode === 'guided' ? 'Usual: ' + (rg.perKg ? rg.r[0] + (rg.r[0] === rg.r[1] ? '' : '–' + rg.r[1]) + ' ' + dr.unit + '/kg' : rg.r[0] + (rg.r[0] === rg.r[1] ? '' : '–' + rg.r[1]) + ' ' + dr.unit) : ''}</div>`);
-      const inp = c.querySelector('input'), ml = c.querySelector('.ml'), base = ml.textContent;
-      inp.oninput = () => { const v = parseFloat(inp.value); if (!(v > 0)) { ml.textContent = base; ml.className = 'ml'; return; } const big = v > rg.hi * 2; ml.className = 'ml' + (big ? ' warn' : ''); ml.textContent = `= ${r1(v / dr.conc)} mL` + (big ? '. That is far above the usual dose. Check for a decimal error.' : ''); };
-      c.querySelector('button').onclick = () => { const v = parseFloat(inp.value); if (v > 0) act('give', k, v); };
-      inp.onkeydown = e => { if (e.key === 'Enter') c.querySelector('button').click(); };
+      const dr = DRUGS[k], rg = range(k), n = pt.given.filter(x => x.drug === k).reduce((a, x) => a + x.amount, 0), size = [1, 3, 5, 10, 20].find(v => v >= rg.hi / dr.conc * 1.05) || 20;
+      const usual = S.mode === 'guided' ? 'Usual ' + (rg.perKg ? rg.r[0] + (rg.r[0] === rg.r[1] ? '' : '–' + rg.r[1]) + ' ' + dr.unit + '/kg' : rg.r[0] + (rg.r[0] === rg.r[1] ? '' : '–' + rg.r[1]) + ' ' + dr.unit) : '';
+      const c = el('div', 'drug', `<i style="background:${dr.label}"></i><div><b>${dr.name}</b><small>${dr.conc} ${dr.unit}/mL${n ? ' · given ' + n + ' ' + dr.unit : ''}</small></div><div class="dose"><input inputmode="decimal" aria-label="${dr.name} dose"> ${dr.unit} <button>Push</button></div><div class="syr"><span class="tip"></span><div class="barrel"><div class="fluid" style="background:${dr.label}99"></div></div><span class="rod"></span><span class="cap"></span></div><div class="ml">${usual}</div>`);
+      const inp = c.querySelector('input'), ml = c.querySelector('.ml'), fluid = c.querySelector('.fluid'), rod = c.querySelector('.rod'), go = c.querySelector('button');
+      const show = f => { fluid.style.width = clamp(f, 0, 1) * 100 + '%'; rod.style.left = `calc(14px + (100% - 44px) * ${clamp(f, 0, 1)})`; };
+      inp.oninput = () => { const v = parseFloat(inp.value); if (!(v > 0)) { ml.textContent = usual; ml.className = 'ml'; c.classList.remove('live'); return; } const vol = v / dr.conc, big = v > rg.hi * 2; c.classList.add('live'); show(vol / size); ml.className = 'ml' + (big ? ' warn' : ''); ml.textContent = `${r1(vol)} mL in a ${size} mL syringe` + (big ? '. Far above the usual dose. Check for a decimal error.' : ''); };
+      go.onclick = () => { const v = parseFloat(inp.value); if (!(v > 0) || go.disabled) return; go.disabled = true; show(0); const my = token; setTimeout(() => { if (token === my) act('give', k, v); }, 320); };
+      inp.onkeydown = e => { if (e.key === 'Enter') go.click(); };
       body.appendChild(c);
     }); });
   }
   body.scrollTop = keep;
 }
-let refreshT = 0;
-function refresh() { renderPanel(); }
+function refresh() { renderPanel(); renderTray(); }
 
-// ---------------------------------------------------------------- guided hints
+// ---------------------------------------------------------------- in your hands: the strip above the station bar
+const tbtn = (label, cls, fn) => { const b = el('button', cls || '', label); b.onclick = fn; return b; };
+function closeMore() { const m = $('more'); if (m) m.remove(); }
+function openMore() {
+  if ($('more')) return closeMore(); const m = el('div'); m.id = 'more'; const pt = S.pt, add = (label, name, show = true) => { if (show) m.appendChild(tbtn(label, '', () => { closeMore(); act(name); })); };
+  m.appendChild(el('h4', '', 'Rescue')); add('Call for help', 'help', !has('help')); add('Jaw thrust behind the ears, steady pressure on the bag', 'larson', !S.intubated); add(S.lma ? 'Remove the supraglottic airway' : 'Insert a supraglottic airway', 'lma', !S.intubated); add('Take the tube out', 'extubate', !!S.intubated);
+  m.appendChild(el('h4', '', 'Blood pressure cuff')); const seg = el('div', 'seg'); [[60, '1 min'], [150, '2.5 min'], [300, '5 min']].forEach(([sec, l]) => { const b = tbtn(l, pt.nibp.interval === sec ? 'on' : '', () => { pt.nibp.interval = sec; mark('nibpFast'); closeMore(); say(`Cuff set to cycle every ${l}.`); }); seg.appendChild(b); }); m.appendChild(seg);
+  document.body.appendChild(m);
+}
+function renderTray() {
+  const t = $('tray'); if (!S || S.over) { t.innerHTML = ''; return; }
+  const sig = [S.station, S.hold && S.hold.id + S.hold.step, S.maskOn, S.lma, S.intubated, sim.mode, S.mon.cuff, has('monitors'), has('d_propofol'), S.pview, S.kit.scope, S.kit.suction, S.kit.tube, S.pt.conscious, has('help'), !!S.steth].join('|'); if (sig === ui.traySig) return; ui.traySig = sig; t.innerHTML = '';
+  const st = S.station, kit = () => { const k = S.kit, it = (ok, l) => ok ? `<b>${l} ✓</b>` : `<s>${l}</s>`; return el('div', 'kit', it(k.suction, 'Suction') + it(k.scope, 'Laryngoscope') + it(k.tube, k.tube ? 'Tube ' + k.tube : 'Tube')); };
+  if (st === 'airway') {
+    const h = S.hold;
+    if (!h) { t.appendChild(el('div', 'info', S.kit.scope && S.kit.suction && S.kit.tube ? 'All set. Everything is at the head of the bed.' : 'Tap an item to pick it up.')); t.appendChild(kit()); return; }
+    if (h.id === 'scope') { if (h.step === 0) t.appendChild(tbtn('Snap the blade open', 'act', scopeSnap)); else if (h.step === 2) t.appendChild(tbtn('Swap in a fresh handle', 'act', scopeSwap)); else t.appendChild(el('div', 'info', 'Checking the light…')); }
+    if (h.id === 'yank') { t.appendChild(el('div', 'gauge', '<svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="27" fill="#f4f6f7" stroke="#8a959e" stroke-width="3"/><path d="M12.5 44A22 22 0 0 1 20 10.4" fill="none" stroke="#c9d3da" stroke-width="4"/><path d="M20 10.4A22 22 0 0 1 47.5 44" fill="none" stroke="#3ecf7a" stroke-width="4"/><g id="sgNeedle" style="transform:rotate(' + (h.step ? -100 : -100) + 'deg)"><rect x="29" y="10" width="2" height="24" rx="1" fill="#c0202c"/></g><circle cx="30" cy="30" r="3.2" fill="#2f363c"/><text x="30" y="50" text-anchor="middle" font-size="7" fill="#3e464d">mmHg</text></svg>')); if (h.step === 0) { const b = el('button', 'hold act', 'Hold: thumb over the tip'); b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('down'); occlude(true); }; b.onpointerup = b.onpointercancel = () => { b.classList.remove('down'); occlude(false); }; t.appendChild(b); } else t.appendChild(el('div', 'info', 'Strong suction.')); }
+    if (h.id.startsWith('tube')) { if (h.step === 0) t.appendChild(tbtn('Inflate the cuff', 'act', cuffTest)); else if (h.step === 2) t.appendChild(tbtn('Deflate and load the stylet', 'act', cuffDone)); else t.appendChild(el('div', 'info', h.step === 1 ? 'Filling the cuff…' : 'Stylet in…')); }
+    if (h.step === 0 || h.step === 2) t.appendChild(tbtn('Put it back', '', putBack));
+    return;
+  }
+  if (st === 'patient') {
+    const dev = S.maskOn || S.lma || S.intubated, asleep = !S.pt.conscious;
+    if (dev && sim.mode === 'bag' && asleep) { const hold = el('button', 'hold', '<span>Squeeze bag</span><small id="bagRead"></small>'); hold.dataset.k = 'squeeze'; const set = v => { if (S && !S.over && !S.steth) { sim.squeeze = v; hold.classList.toggle('down', v); if (v) sfx.bag(); } }; hold.onpointerdown = e => { e.preventDefault(); hold.setPointerCapture(e.pointerId); set(true); }; hold.onpointerup = hold.onpointercancel = () => set(false); t.appendChild(hold); }
+    if (has('monitors') && has('d_propofol')) { const b = tbtn('Twitch', '', () => act('tof')); b.dataset.k = 'tof'; t.appendChild(b); }
+    if (S.mon.cuff) t.appendChild(tbtn('BP', '', () => act('nibp')));
+    if (asleep && !has('help') && !has('confirm')) { const b = tbtn('Help!', 'warn', () => act('help')); b.dataset.k = 'help'; t.appendChild(b); }
+    t.appendChild(tbtn(S.pview === 'head' ? 'Wide' : 'Head', '', () => setPview(S.pview === 'head' ? 'patient' : 'head', true)));
+    if (has('monitors')) { const b = tbtn('More', '', openMore); b.dataset.k = 'more'; t.appendChild(b); }
+    return;
+  }
+  if (!st) t.appendChild(kit());
+}
+
+// ---- picking things up at the airway cart
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function pickUp(id) {
+  if (!S || S.over || S.hold || S.laryng || S.station !== 'airway') return false;
+  if (id === 'scope' && S.kit.scope) return false; if (id === 'yank' && S.kit.suction) return false; if (id.startsWith('tube') && S.kit.tube === id.slice(4)) return false;
+  S.hold = { id, step: 0 }; sfx.pick(); if (id === 'yank') { room.props.gauge(0.16); sfx.suction(true, 0); } renderTray(); return true;
+}
+function putBack() { if (!S || !S.hold) return; const P = room && room.props; if (P) { P.set('scope', 'open', 0); P.set('scope', 'light', 0); P.gauge(0); P.syringeOn(S.hold.id, false); if (S.hold.id.startsWith('tube')) { P.set(S.hold.id, 'cuff', 0); P.set(S.hold.id, 'stylet', 0); } } sfx.suction(false); S.hold = null; renderTray(); }
+async function scopeSnap() { const my = token, h = S.hold, P = room.props; if (!h || h.id !== 'scope' || h.step !== 0) return; h.step = 1; renderTray(); P.bright(S.dim ? 0.1 : 1); P.set('scope', 'open', 1); P.set('scope', 'light', 1); sfx.click(); await wait(900); if (token !== my || S.hold !== h) return;
+  if (S.dim) { h.step = 2; say('The light is dim and yellow. You would not see the cords with this.', 'bad'); return renderTray(); } scopeOk(h, my); }
+async function scopeSwap() { const my = token, h = S.hold; if (!h || h.step !== 2) return; h.step = 3; renderTray(); sfx.click(); room.props.set('scope', 'light', 0); await wait(350); if (token !== my || S.hold !== h) return; S.dim = false; room.props.bright(1); room.props.set('scope', 'light', 1); await wait(700); if (token !== my || S.hold !== h) return; scopeOk(h, my); }
+async function scopeOk(h, my) { act('scope'); sfx.ok(); await wait(900); if (token !== my || S.hold !== h) return; room.props.set('scope', 'open', 0); room.props.set('scope', 'light', 0); S.hold = null; renderTray(); }
+let occT = 0;
+function occlude(on) { const h = S && S.hold, P = room.props; if (!h || h.id !== 'yank' || h.step !== 0) return; const nd = $('sgNeedle'); if (nd) nd.style.transform = `rotate(${on ? 96 : -100}deg)`;
+  if (on) { occT = performance.now(); P.gauge(0.9); sfx.suction(true, 1); return; }
+  const held = performance.now() - occT; sfx.suction(true, 0); if (held < 650) { P.gauge(0.16); return say('Keep your thumb on until the needle climbs.'); }
+  h.step = 1; P.gauge(0.16); renderTray(); const my = token; act('suction'); sfx.ok(); setTimeout(() => { if (token === my && S.hold === h) { sfx.suction(false); S.hold = null; renderTray(); } }, 800); }
+async function cuffTest() { const my = token, h = S.hold, P = room.props; if (!h || h.step !== 0) return; h.step = 1; renderTray(); P.syringeOn(h.id, true); P.plunger(0); await wait(250); if (token !== my || S.hold !== h) return; sfx.air(); P.plunger(1); P.set(h.id, 'cuff', 1); await wait(1100); if (token !== my || S.hold !== h) return; h.step = 2; say('The cuff holds its shape. No leak.', 'good'); renderTray(); }
+async function cuffDone() { const my = token, h = S.hold, P = room.props; if (!h || h.step !== 2) return; h.step = 3; renderTray(); P.plunger(0); P.set(h.id, 'cuff', 0); await wait(600); if (token !== my || S.hold !== h) return; P.syringeOn(h.id, false); P.set(h.id, 'stylet', 1); sfx.slide(); await wait(800); if (token !== my || S.hold !== h) return; act('tube', h.id.slice(4)); sfx.ok(); await wait(500); if (token !== my || S.hold !== h) return; S.hold = null; renderTray(); }
+
+// Where each hands-on object should be right now. The room moves it there.
+function syncProps() {
+  const P = room.props, L = S.laryng, want = {}, hold = S.hold && S.hold.id;
+  want.scope = L && L.phase !== 'out' ? 'mouth' : hold === 'scope' ? 'held' : S.kit.scope ? 'ready' : 'home'; want.yank = hold === 'yank' ? 'held' : S.kit.suction ? 'ready' : 'home';
+  for (const sz of P.tubes) { const id = 'tube' + sz; want[id] = hold === id ? 'held' : S.kit.tube === sz ? (S.intubated || (L && L.phase === 'tube') ? 'mouth' : 'ready') : 'home'; }
+  for (const id in want) { if (ui.pose[id] === want[id]) continue; const was = ui.pose[id]; ui.pose[id] = want[id];
+    if (id.startsWith('tube')) { if (want[id] === 'mouth') { if (S.intubated && !L) P.go(id, 'mouth', { instant: true, hide: true }); else P.go(id, 'mouth', { dur: 0.75, hide: true, arc: 0.02 }); continue; } if (was === 'mouth') { P.go(id, 'ready', { instant: true }); continue; } if (want[id] === 'home') { P.set(id, 'stylet', 0); P.set(id, 'cuff', 0); } if (want[id] === 'ready') P.set(id, 'stylet', 1); }
+    if (id === 'scope') { const use = want[id] === 'mouth'; if (use || was === 'mouth') { P.set('scope', 'open', use ? 1 : 0); P.set('scope', 'light', use ? 1 : 0); } if (!use) P.set('scope', 'lift', 0); }
+    P.go(id, want[id], { dur: want[id] === 'held' ? 0.5 : want[id] === 'mouth' ? 1.0 : 0.8, arc: want[id] === 'ready' && was !== 'mouth' ? 0.3 : 0.06 }); }
+  if (L) P.set('scope', 'lift', L.phase === 'view' || L.phase === 'tube' ? L.lift : 0);
+}
+
+// ---------------------------------------------------------------- the things you can touch in the room
+function spotList() {
+  if (!S || S.over || S.laryng || S.mode === 'demo') return []; const st = S.station, pt = S.pt, out = [], add = (id, at, label, run, o = {}) => out.push({ id, at, label, run, ...o });
+  if (st === 'airway' && !S.hold && room && !room.props.moving()) {
+    if (!S.kit.scope) add('scope', 'scope', 'Laryngoscope', () => pickUp('scope'), { side: 'up' }); if (!S.kit.suction) add('suction', 'yank', 'Suction', () => pickUp('yank'), { side: 'up' });
+    for (const sz of room.props.tubes) if (S.kit.tube !== sz) add('tube' + sz, 'tube' + sz, sz, () => pickUp('tube' + sz), { side: 'down', group: 'tube' });
+  }
+  if (st === 'patient') {
+    const asleep = !pt.conscious, head = S.pview === 'head', tubed = !!S.intubated;
+    if (tubed) {
+      add('cuffUp', 'pilot', 'Inflate cuff', () => act('cuff'), { done: S.cuff });
+      for (const [k, l] of [['chestL', 'Listen left'], ['chestR', 'Listen right'], ['stomach', 'Listen stomach']]) add(k, k, l, () => act('listen', k), { done: !!S.heard[k], side: k === 'chestR' ? 'left' : k === 'stomach' ? 'up' : '' });
+      add('secure', 'tube', 'Tape the tube', () => act('secure'), { done: has('secure') && !!S.secured, side: 'left' });
+      if (!head) add('tof', 'nerve', 'Twitch check', () => act('tof'), { side: 'left' });
+    } else if (!head) {
+      add('id', 'band', 'ID band', () => act('id'), { done: has('id') }); add('iv', 'iv', 'Flush IV', () => act('iv'), { done: has('iv'), side: 'left' });
+      add('probe', 'finger', 'SpO2 probe', () => act('probe'), { done: S.mon.probe, side: 'left' }); add('ecg', 'ecg', 'ECG leads', () => act('ecg'), { done: S.mon.ecg, side: 'up' }); add('cuff', 'arm', 'BP cuff', () => act('cuffOn'), { done: S.mon.cuff });
+      if (S.def.ramp || has('position')) add('position', 'shoulders', S.def.ramp ? 'Build a ramp' : 'Position', () => act('position'), { done: has('position'), side: 'left' });
+      if (!asleep && !tubed) { add('ask', 'crown', 'Ask', () => act('allergy'), { done: has('allergy'), side: 'left' }); add('exam', 'mouth', 'Airway exam', () => act('airwayExam'), { done: has('airwayExam'), side: 'up' }); }
+      else add('toHead', 'face', 'Airway', () => setPview('head', true), { side: 'up' });
+      if (S.nerve || (has('monitors') && has('d_propofol'))) add('tof', 'nerve', 'Twitch check', () => act('tof'), { side: 'left' });
+    } else {
+      if (!asleep) { add('ask', 'crown', 'Ask', () => act('allergy'), { done: has('allergy'), side: 'down' }); if (!S.maskOn) add('exam', 'mouth', 'Airway exam', () => act('airwayExam'), { done: has('airwayExam'), side: 'left' }); }
+      if (!S.lma) add('mask', 'face', S.maskOn ? 'Mask off' : 'Mask', () => act('mask'), { on: S.maskOn, side: 'up' });
+      if (has('d_propofol') || asleep) add('eyes', 'eyes', has('locCheck') ? 'Tape eyes' : 'Lash reflex', () => act(has('locCheck') ? 'tape' : 'loc'), { done: has('tape') });
+      if (asleep && S.maskOn) add('jaw', 'jaw', S.jaw ? 'Release jaw' : 'Jaw lift', () => act('jaw'), { on: S.jaw, side: 'left' });
+      if (asleep && !S.opa && !S.lma) add('opa', 'chin', 'Oral airway', () => act('opa'), { side: 'left' });
+      if (asleep || has('d_propofol')) add('intubate', S.kit.scope ? 'scope' : 'crown', 'Intubate', () => act('scopeIn'), { side: 'down' });
+    }
+  }
+  return out;
+}
+const spotEls = {};
+function drawSpots(nextId) {
+  const list = room ? spotList() : [], box = $('spots'), seen = {};
+  for (const sp of list) { let n = spotEls[sp.id]; if (!n) { n = spotEls[sp.id] = el('button', 'spot', '<i></i><span></span>'); n.type = 'button'; box.appendChild(n); }
+    seen[sp.id] = 1; n.onclick = e => { e.stopPropagation(); if (tourI < 0) sp.run(); }; const lab = n.lastChild; if (lab.textContent !== sp.label) lab.textContent = sp.label;
+    n.className = 'spot' + (sp.side ? ' ' + sp.side : '') + (sp.done ? ' done' : '') + (sp.on ? ' on' : '') + (sp.id === nextId || (sp.group && sp.group === nextId) ? ' next' : ''); n.dataset.at = sp.at; }
+  for (const id in spotEls) if (!seen[id]) { spotEls[id].remove(); delete spotEls[id]; }
+}
+function placeSpots() { for (const id in spotEls) { const n = spotEls[id], q = room.projectPoint(n.dataset.at); n.style.display = q.visible ? '' : 'none'; if (q.visible) { n.style.left = q.x + 'px'; n.style.top = q.y + 'px'; } } const b = $('bubble'); if (!b.hidden) { const q = room.projectPoint('crown'), f = room.projectPoint('face'), y = Math.min(q.y, f.y) - 26; b.style.left = clamp(f.x, 150, innerWidth - 150) + 'px'; b.style.top = Math.max(y, 150) + 'px'; } }
+
+// ---------------------------------------------------------------- laryngoscopy: what you see down the blade
+const glot = (() => {
+  const cv = $('glottis'), g = cv.getContext('2d'), W = cv.width, R = W / 2; let tubeK = 0, lastT = 0;
+  function draw(L, pt, now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; const v = L.phase === 'in' ? 0 : L.view, inK = L.phase === 'in' ? clamp((sim.t - L.t0) / 2.2, 0, 1) : 1;
+    tubeK = L.phase === 'tube' || (L.phase === 'out' && L.res) ? Math.min(1, tubeK + dt / 2.2) : 0;
+    g.save(); g.clearRect(0, 0, W, W); g.beginPath(); g.arc(R, R, R, 0, 7); g.clip();
+    // back of the throat
+    let gr = g.createRadialGradient(R, R * 1.05, 10, R, R, R * 1.1); gr.addColorStop(0, '#e58d84'); gr.addColorStop(0.55, '#c25f5c'); gr.addColorStop(1, '#5b1f24'); g.fillStyle = gr; g.fillRect(0, 0, W, W);
+    g.globalAlpha = 0.35; g.strokeStyle = '#8f2f38'; g.lineWidth = 2; for (let i = 0; i < 7; i++) { g.beginPath(); g.moveTo(R + (i - 3) * 46 + Math.sin(i * 7) * 12, W); g.quadraticCurveTo(R + (i - 3) * 30, R * 1.3, R + (i - 3) * 16, R * 0.9); g.stroke(); } g.globalAlpha = 1;
+    const gy = W * (0.02 + 0.5 * v), move = pt.tof > 1 ? 0.5 + 0.5 * Math.sin(now / 260) : 0, open = 1 - 0.75 * move, gw = 64 * open + 10, gh = 150;
+    // esophagus below the larynx
+    g.fillStyle = '#3b0f14'; g.beginPath(); g.ellipse(R, gy + gh * 0.5 + 62, 44, 9, 0, 0, 7); g.fill();
+    // aryepiglottic folds and arytenoids
+    gr = g.createRadialGradient(R, gy, 20, R, gy, 150); gr.addColorStop(0, '#f1a79b'); gr.addColorStop(1, '#cf6f69'); g.fillStyle = gr; g.beginPath(); g.ellipse(R, gy + 4, 104, 118, 0, 0, 7); g.fill();
+    // dark of the trachea with a few rings
+    g.fillStyle = '#12060a'; g.beginPath(); g.moveTo(R, gy - gh * 0.5); g.quadraticCurveTo(R + gw * 1.1, gy, R + gw, gy + gh * 0.42); g.quadraticCurveTo(R, gy + gh * 0.56, R - gw, gy + gh * 0.42); g.quadraticCurveTo(R - gw * 1.1, gy, R, gy - gh * 0.5); g.fill();
+    g.save(); g.clip(); g.strokeStyle = 'rgba(190, 120, 120, .35)'; g.lineWidth = 5; for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(R, gy + 10 + i * 6, 40 - i * 9, 30 - i * 7, 0, 0.15, Math.PI - 0.15); g.stroke(); } g.restore();
+    // the cords: two pale bands from the front (top) to the arytenoids
+    for (const s of [1, -1]) { gr = g.createLinearGradient(R, gy - gh * 0.5, R + s * gw, gy + gh * 0.42); gr.addColorStop(0, '#fff7ef'); gr.addColorStop(1, '#eadbd0'); g.fillStyle = gr; g.beginPath(); g.moveTo(R + s * 2, gy - gh * 0.5); g.quadraticCurveTo(R + s * gw * 1.08, gy, R + s * gw, gy + gh * 0.42); g.lineTo(R + s * (gw + 20), gy + gh * 0.42); g.quadraticCurveTo(R + s * (gw * 1.08 + 24), gy - 6, R + s * 8, gy - gh * 0.52); g.fill(); }
+    for (const s of [1, -1]) { gr = g.createRadialGradient(R + s * 30, gy + gh * 0.5 - 4, 3, R + s * 30, gy + gh * 0.5, 34); gr.addColorStop(0, '#f6b3a6'); gr.addColorStop(1, '#d27870'); g.fillStyle = gr; g.beginPath(); g.ellipse(R + s * 30, gy + gh * 0.5, 31, 23, s * 0.25, 0, 7); g.fill(); }
+    // the tube
+    if (tubeK > 0) { const tx = R + 150, ty = W + 30, ex = R + (L.res === 'eso' ? 6 : 0), ey = L.res === 'eso' ? gy + gh * 0.5 + 62 : gy + 6, k = Math.min(1, tubeK * 1.25), px = tx + (ex - tx) * k, py = ty + (ey - ty) * k;
+      g.lineCap = 'round'; g.strokeStyle = 'rgba(235, 244, 250, .78)'; g.lineWidth = 34; g.beginPath(); g.moveTo(tx, ty); g.quadraticCurveTo(R + 70, gy + 190, px, py); g.stroke(); g.strokeStyle = 'rgba(40, 96, 176, .85)'; g.lineWidth = 3; g.beginPath(); g.moveTo(tx - 10, ty); g.quadraticCurveTo(R + 62, gy + 186, px - 3, py + 4); g.stroke();
+      g.fillStyle = 'rgba(205, 228, 245, .55)'; g.beginPath(); g.ellipse(px + (tx - px) * 0.16, py + (ty - py) * 0.16 + 8, 26, 34, 0.6, 0, 7); g.fill(); }
+    // epiglottis hangs from the front and hides the larynx until you lift
+    const ey = W * (0.58 - 0.47 * v); gr = g.createLinearGradient(0, ey - 160, 0, ey); gr.addColorStop(0, '#d98b80'); gr.addColorStop(1, '#f6c3b3'); g.fillStyle = gr; g.beginPath(); g.moveTo(-10, -10); g.lineTo(W + 10, -10); g.lineTo(W + 10, ey - 90); g.quadraticCurveTo(R + 130, ey - 30, R + 60, ey - 8); g.quadraticCurveTo(R, ey + 14, R - 60, ey - 8); g.quadraticCurveTo(R - 130, ey - 30, -10, ey - 90); g.fill();
+    g.strokeStyle = 'rgba(255, 240, 230, .5)'; g.lineWidth = 3; g.beginPath(); g.moveTo(R - 110, ey - 36); g.quadraticCurveTo(R - 60, ey - 6, R, ey + 3); g.quadraticCurveTo(R + 60, ey - 6, R + 110, ey - 36); g.stroke();
+    // the blade along the top, with the light on it
+    gr = g.createLinearGradient(0, 0, 0, 70); gr.addColorStop(0, '#f4f7f9'); gr.addColorStop(1, '#8e999f'); g.fillStyle = gr; g.beginPath(); g.moveTo(R - 120, -10); g.lineTo(R + 150, -10); g.lineTo(R + 96, 40 - 26 * v); g.quadraticCurveTo(R, 60 - 26 * v, R - 86, 40 - 26 * v); g.fill();
+    // light falls off toward the edge; view swings in as the blade goes in
+    gr = g.createRadialGradient(R, R * 0.9, R * 0.25, R, R, R); gr.addColorStop(0, 'rgba(255, 244, 220, .12)'); gr.addColorStop(0.7, 'rgba(0, 0, 0, .12)'); gr.addColorStop(1, 'rgba(0, 0, 0, .78)'); g.fillStyle = gr; g.fillRect(0, 0, W, W);
+    if (inK < 1) { g.fillStyle = `rgba(0, 0, 0, ${1 - inK})`; g.fillRect(0, 0, W, W); }
+    g.restore();
+  }
+  return { draw };
+})();
+function scopeUI(now) {
+  const L = S && S.laryng, box = $('lscope'), on = !!L && !L.auto && !S.over; if (on !== !box.hidden) { box.hidden = !on; document.body.classList.toggle('scoping', on); if (on) { $('liftHint').hidden = false; } }
+  if (!L || L.auto) return; glot.draw(L, S.pt, now); $('liftFill').style.height = Math.round(L.lift * 100) + '%';
+  const seeing = L.view >= 0.72, best = L.lift >= 0.98, msg = $('lsMsg'), guided = S.mode === 'guided'; let m = '';
+  if (L.phase === 'in') m = 'Blade in along the tongue…'; else if (L.phase === 'tube') m = 'Tube advancing…'; else if (L.phase === 'out') m = L.res ? 'Tube in. Scope out.' : 'Scope out.';
+  else if (S.pt.tof > 1 && L.lift > 0.3) m = '<b>The cords are moving.</b>' + (guided ? '<small>The paralytic has not worked yet. Stop and mask.</small>' : '');
+  else if (seeing) m = 'Cords in view.' + (guided ? '<small>Pass the tube between them.</small>' : '');
+  else if (best && L.poor) m = '<b>Only the epiglottis.</b>' + (guided ? '<small>No ramp. Stop, mask and fix the position.</small>' : '');
+  else if (best && L.eso) m = '<b>Only the back of the cords.</b>' + (guided ? '<small>This is the best view you will get.</small>' : '');
+  else m = guided ? 'Lift along the handle until you see the cords.' : 'Lift.';
+  if (msg.dataset.m !== m) { msg.dataset.m = m; msg.innerHTML = m; }
+  $('passBtn').disabled = L.phase !== 'view'; $('stopBtn').disabled = L.phase !== 'view'; if (L.lift > 0.08) $('liftHint').hidden = true;
+}
+{ const v = document.querySelector('.lsview'); let y0 = null, l0 = 0;
+  v.onpointerdown = e => { const L = S && S.laryng; if (!L || L.phase !== 'view') return; e.preventDefault(); v.setPointerCapture(e.pointerId); y0 = e.clientY; l0 = L.lift; };
+  v.onpointermove = e => { const L = S && S.laryng; if (y0 == null || !L || L.phase !== 'view') return; L.lift = clamp(l0 + (y0 - e.clientY) / 170, 0, 1); };
+  v.onpointerup = v.onpointercancel = () => { y0 = null; };
+  v.onwheel = e => { const L = S && S.laryng; if (L && L.phase === 'view') { e.preventDefault(); L.lift = clamp(L.lift - e.deltaY / 600, 0, 1); } };
+  $('passBtn').onclick = () => act('pass'); $('stopBtn').onclick = () => act('stopScope'); }
+
+// ---------------------------------------------------------------- sound
+const sfx = (() => {
+  let ctx = null, on = true, noiseBuf = null, suck = null; try { on = localStorage.getItem('orsim-sound') !== 'off'; } catch (e) { /* storage unavailable */ }
+  const ac = () => { if (!on) return null; if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (ctx.state === 'suspended') ctx.resume(); return ctx; };
+  const noise = c => { if (!noiseBuf) { noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const n = c.createBufferSource(); n.buffer = noiseBuf; n.loop = true; return n; };
+  const env = (c, peak, a, hold, r, t0 = c.currentTime) => { const g = c.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(peak, t0 + a); g.gain.setValueAtTime(peak, t0 + a + hold); g.gain.exponentialRampToValueAtTime(0.0001, t0 + a + hold + r); g.connect(c.destination); return g; };
+  const tone = (f, dur, peak = 0.06, type = 'sine', when = 0) => { const c = ac(); if (!c) return; const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.connect(env(c, peak, 0.005, dur * 0.4, dur * 0.6, c.currentTime + when)); o.start(c.currentTime + when); o.stop(c.currentTime + when + dur + 0.05); };
+  const hiss = (f, q, peak, a, hold, r, when = 0) => { const c = ac(); if (!c) return; const n = noise(c), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; n.connect(bp); bp.connect(env(c, peak, a, hold, r, c.currentTime + when)); n.start(c.currentTime + when); n.stop(c.currentTime + when + a + hold + r + 0.05); };
+  return {
+    get on() { return on; }, toggle() { on = !on; try { localStorage.setItem('orsim-sound', on ? 'on' : 'off'); } catch (e) { /* storage unavailable */ } if (!on && suck) this.suction(false); return on; }, wake: ac,
+    beep(f) { tone(f, 0.07, 0.045); }, click() { hiss(2600, 1.2, 0.25, 0.002, 0.01, 0.05); tone(1400, 0.03, 0.04, 'square'); }, pick() { hiss(900, 0.8, 0.06, 0.01, 0.02, 0.09); }, snap() { hiss(1800, 1.5, 0.12, 0.002, 0.01, 0.06); },
+    ok() { tone(660, 0.12, 0.05); tone(990, 0.18, 0.045, 'sine', 0.09); }, bad() { tone(196, 0.25, 0.06, 'triangle'); },
+    air() { hiss(1200, 0.7, 0.07, 0.05, 0.5, 0.25); }, slide() { hiss(500, 0.6, 0.06, 0.05, 0.35, 0.3); }, push() { hiss(700, 0.9, 0.04, 0.03, 0.2, 0.2); }, bag() { hiss(320, 0.5, 0.05, 0.15, 0.5, 0.5); },
+    breath() { hiss(420, 0.9, 0.16, 0.35, 0.35, 0.3); hiss(300, 0.9, 0.09, 0.3, 0.3, 0.5, 1.25); },
+    gurgle() { for (let i = 0; i < 7; i++) hiss(140 + Math.random() * 160, 6, 0.3, 0.02, 0.03, 0.09, 0.12 * i + Math.random() * 0.05); },
+    twitch(n) { for (let i = 0; i < 4; i++) tone(i < n ? 880 : 520, 0.035, i < n ? 0.05 : 0.02, 'square', i * 0.5); },
+    suction(run, level = 0) { const c = ac(); if (!run || !c) { if (suck) { try { suck.g.gain.setTargetAtTime(0.0001, suck.c.currentTime, 0.05); suck.n.stop(suck.c.currentTime + 0.3); } catch (e) { /* already stopped */ } suck = null; } return; }
+      if (!suck) { const n = noise(c), bp = c.createBiquadFilter(), g = c.createGain(); bp.type = 'bandpass'; bp.Q.value = 0.9; g.gain.value = 0.0001; n.connect(bp); bp.connect(g); g.connect(c.destination); n.start(); suck = { c, n, bp, g }; }
+      suck.bp.frequency.setTargetAtTime(level ? 2600 : 1100, c.currentTime, 0.08); suck.g.gain.setTargetAtTime(level ? 0.11 : 0.05, c.currentTime, 0.08); },
+  };
+})();
+
+// ---------------------------------------------------------------- the guide: one short next step
+// H(station, text, why, spot, view): spot is the marker to pulse; view is the patient view it lives in.
 function hint() {
   const pt = S.pt, e = S.ev, ibw = pt.ibw, tvk = sim.tv * 1000 / ibw, fgf = sim.o2Flow + sim.airFlow + sim.n2oFlow, nmb = has('d_rocuronium') || has('d_succinylcholine');
-  const H = (st, t, why) => ({ st, t, why });
-  if (S.fault && S.fault.fixedAt == null) return H('machine', 'Something is wrong with the machine. Read the alarms, protect the patient, find it and fix it.', 'Open the machine and use Troubleshoot for hands-on fixes.');
+  const H = (st, t, why, spot, v) => ({ st, t, why, spot, v }), male = S.def.sex === 'M';
+  if (S.laryng) return null;
+  if (S.fault && S.fault.fixedAt == null) return H('machine', 'Machine alarm. Find it and fix it.', 'Read the alarm, keep the patient ventilated, then use Troubleshoot.');
   const c = S.comp, w = S.def.wt;
   if (c && c.id === 'spasm' && c.active) {
-    if (!has('help')) return H('patient', 'Laryngospasm. Call for help.', 'The cords have clamped shut. You have the oxygen you stored during preoxygenation and nothing more.');
-    if (!has('cpap')) return sim.apl < 10 || sim.o2Flow < 6 ? H('machine', 'At the machine: 100% oxygen at 10 L/min and close the APL valve to 20–30.', 'You need pressure in the bag to push against the cords.') : H('patient', 'Mask on tight, jaw thrust with firm pressure behind the ear lobes, steady pressure on the bag.', 'This breaks many spasms without drugs.');
-    if (c.breakAt == null) return H('drugs', `Not breaking. Deepen: propofol ${Math.round(0.25 * w / 5) * 5}–${Math.round(0.8 * w / 5) * 5} mg. If saturation is falling: succinylcholine ${Math.round(0.1 * w)}–${Math.round(0.5 * w)} mg.`, 'Do not wait for the saturation to fall before you escalate.');
-    return H('patient', 'Hold the seal and the pressure. The drug needs a few seconds.', '');
+    if (!has('help')) return H('patient', 'Laryngospasm. Call for help.', 'The cords have clamped shut. All you have is the oxygen you stored.', 'help');
+    if (!has('cpap')) return sim.apl < 10 || sim.o2Flow < 6 ? H('machine', 'Machine: oxygen 10 L/min, APL valve to 20–30.', 'You need pressure in the bag to push against the cords.') : H('patient', 'More → jaw thrust with steady pressure on the bag.', 'This breaks many spasms without drugs.', 'more');
+    if (c.breakAt == null) return H('drugs', `Not breaking. Propofol ${Math.round(0.25 * w / 5) * 5}–${Math.round(0.8 * w / 5) * 5} mg. Falling sats: succinylcholine ${Math.round(0.1 * w)}–${Math.round(0.5 * w)} mg.`, 'Do not wait for the saturation to fall before you escalate.');
+    return H('patient', 'Hold the seal. The drug needs a few seconds.', '');
   }
   if (c && c.id === 'cantvent' && c.active && c.toldAt != null && !has('mv')) {
-    if (!has('help')) return H('patient', 'You cannot ventilate. Call for help.', 'The patient is asleep, not breathing, and you have not paralysed yet. You can still wake them.');
-    if (!S.opa && !S.lma) return H('patient', 'Insert an oral airway.', 'It lifts the tongue off the back of the throat.');
-    if (!S.jaw && !S.lma) return H('patient', 'Two-hand jaw thrust with a tight seal.', '');
-    if (sim.apl < 12) return H('machine', 'At the machine: close the APL valve to about 20 cmH2O.', '');
-    return H('patient', 'Squeeze the bag and watch for chest rise and CO2.', 'Still nothing? Insert a supraglottic airway.');
+    if (!has('help')) return H('patient', 'You cannot ventilate. Call for help.', 'Asleep, not breathing, not yet paralysed. You can still wake them.', 'help');
+    if (!S.opa && !S.lma) return H('patient', 'Put in an oral airway.', 'It lifts the tongue off the back of the throat.', 'opa', 'head');
+    if (!S.jaw && !S.lma) return H('patient', 'Lift the jaw.', '', 'jaw', 'head');
+    if (sim.apl < 12) return H('machine', 'Machine: APL valve to 20.', '');
+    return H('patient', 'Squeeze the bag. Watch the chest and the CO2.', 'Still nothing? More → supraglottic airway.', 'squeeze');
   }
   if (c && c.id === 'eso') {
-    if (S.intubated === 'eso' && has('esoSeen')) return H('patient', 'Take the tube out now and ventilate by mask with 100% oxygen.', 'No CO2 after several breaths means the tube is not in the trachea. Do not wait for the saturation to fall.');
-    if (!S.intubated && c.endAt != null && !c.reox && !has('intub')) return H('patient', 'Ventilate by mask until the chest rises and CO2 returns. Then try again.', 'Re-oxygenate between attempts.');
+    if (S.intubated === 'eso' && has('esoSeen')) return H('patient', 'Wrong place. More → take the tube out.', 'No CO2 after several breaths means the tube is not in the trachea.', 'more');
+    if (!S.intubated && c.endAt != null && !c.reox && !has('intub')) return H('patient', 'Mask ventilate until CO2 returns, then try again.', 'Re-oxygenate between attempts.', 'squeeze');
   }
-  if (has('monitors') && pt.nibp.map != null && pt.nibp.map < 65 && pt.Ce.phenylephrine < 30 && pt.Ce.ephedrine < 3) return H('drugs', 'Blood pressure is low. Treat it: phenylephrine 50–100 mcg or ephedrine 5–10 mg.', 'A mean pressure under 65 starves the heart, brain and kidneys.');
-  if (has('d_propofol') && has('monitors') && !has('incision') && pt.nibp.interval > 60 && pt.nibp.measuring < 0 && pt.t - pt.nibp.last > 70) return H('patient', 'Cycle the blood pressure cuff, or set it to every minute during induction.', 'Pressure often falls in the minutes after propofol. A cuff on a slow cycle will not show you.');
-  if (!has('chart')) return H('chart', 'Read the chart.', 'Weight, allergies and the airway exam drive every dose and every plan.');
-  if (!has('suction') || !has('scope') || !has('tubeReady')) return H('airway', 'Check suction and the laryngoscope, and prepare a tube.', 'You cannot go looking for equipment once the patient stops breathing.');
-  if (!has('id')) return H('patient', 'Identify the patient against the ID band.', 'Wrong-patient errors start here.');
-  if (!has('allergy')) return H('patient', 'Confirm allergies, procedure and fasting.', 'Allergy and aspiration risk change the plan.');
-  if (!has('airwayExam') || !has('iv')) return H('patient', 'Look at the airway and flush the IV.', 'Every induction drug depends on that IV.');
-  if (S.def.ramp && !has('position')) return H('patient', 'Build a ramp before induction.', 'In obesity it improves the view and slows desaturation.');
-  if (!has('monitors')) return H('patient', 'Apply the monitors before any drug.', 'You need a baseline, and you need to see trouble the moment it starts.');
+  if (has('monitors') && pt.nibp.map != null && pt.nibp.map < 65 && pt.Ce.phenylephrine < 30 && pt.Ce.ephedrine < 3) return H('drugs', 'Pressure is low. Phenylephrine 50–100 mcg.', 'A mean under 65 starves the heart, brain and kidneys. Ephedrine 5–10 mg also works.');
+  if (!has('chart')) return H('chart', 'Read the chart.', 'Weight, allergies and the airway exam drive every dose.');
+  if (!has('suction') || !has('scope') || !has('tubeReady')) {
+    const h = S.hold, why = 'You cannot go looking for equipment once the patient stops breathing.';
+    if (h) return H('airway', h.id === 'scope' ? (h.step === 2 ? 'Dim light. Swap the handle.' : 'Snap the blade open and look at the light.') : h.id === 'yank' ? 'Hold your thumb over the tip. Watch the gauge.' : h.step < 2 ? 'Inflate the cuff and check it holds.' : 'Deflate it and load the stylet.', '');
+    if (!has('suction')) return H('airway', 'Test the suction.', why, 'suction'); if (!has('scope')) return H('airway', 'Check the laryngoscope light.', why, 'scope');
+    return H('airway', `Prepare a tube: ${male ? '7.5 or 8.0' : '7.0 or 7.5'}.`, 'Usual adult sizes: 7.0–7.5 for women, 7.5–8.0 for men.', 'tube');
+  }
+  if (!has('id')) return H('patient', 'Check the ID band.', 'Wrong-patient errors start here.', 'id', 'patient');
+  if (!has('allergy')) return H('patient', 'Ask about allergies and fasting.', 'Allergy and aspiration risk change the plan.', 'ask', 'patient');
+  if (!has('airwayExam')) return H('patient', 'Look in the mouth.', 'A poor view is better found now than at laryngoscopy.', 'exam', 'patient');
+  if (!has('iv')) return H('patient', 'Flush the IV.', 'Every induction drug depends on it.', 'iv', 'patient');
+  if (S.def.ramp && !has('position')) return H('patient', 'Build a ramp under the shoulders.', 'In obesity it improves the view and slows desaturation.', 'position', 'patient');
+  if (!has('monitors')) { const why = 'Monitors go on before any drug, so you have a baseline.'; return !S.mon.probe ? H('patient', 'Clip the SpO2 probe on a finger.', why, 'probe', 'patient') : !S.mon.ecg ? H('patient', 'Stick on the ECG leads.', why, 'ecg', 'patient') : H('patient', 'Wrap the blood pressure cuff.', why, 'cuff', 'patient'); }
   if (!has('d_propofol')) {
-    if (sim.o2Flow < 8) return H('machine', 'At the machine: turn oxygen up to 8–10 L/min. Leave the APL valve open and the switch on Bag.', 'High flow with an open valve lets the patient breathe pure oxygen easily.');
-    if (!S.maskOn) return H('patient', 'Place the mask with a tight seal.', 'Preoxygenation only works without leaks.');
-    if (!has('preox')) return H(null, `Preoxygenate until end-tidal O2 is above 85%. Now ${Math.round(sim.m.eto2 || 0)}%.`, 'Speed up time with 4× if you like. This reservoir buys minutes of safe apnea.');
-    if (!has('d_fentanyl')) return H('drugs', 'Give the opioid first: fentanyl.', 'It blunts the surge in heart rate and pressure from laryngoscopy.');
-    return H('drugs', 'Give propofol.', 'Expect apnea and a fall in blood pressure within a minute.');
+    if (sim.o2Flow < 8) return H('machine', 'Machine: oxygen up to 10 L/min.', 'Leave the APL valve open and the switch on Bag, so the patient breathes pure oxygen easily.');
+    if (!S.maskOn) return H('patient', 'Mask on, tight seal.', 'Preoxygenation only works without leaks.', 'mask', 'head');
+    if (!has('preox')) return H(null, `Hold the seal until O2 out reads 85. Now ${Math.round(sim.m.eto2 || 0)}.`, 'End-tidal oxygen is on the monitor, under CO2. Tap 4× at the top to speed up. This reserve buys minutes of safe apnea.', 'o2');
+    if (!has('d_fentanyl')) return H('drugs', 'Give fentanyl first.', 'It blunts the surge in heart rate and pressure from laryngoscopy.');
+    return H('drugs', 'Give propofol.', 'Expect apnea and a fall in pressure within a minute.');
   }
   if (!S.intubated) {
-    if (pt.conscious && sim.t - e.d_propofol > 60) return H('drugs', 'The patient is not asleep. Give more propofol.', 'Never paralyse an awake patient.');
-    if (!has('locCheck')) return H('patient', 'Check the patient is asleep: voice and lash reflex. Tape the eyes.', '');
-    if (!has('mv') && !nmb) { if (sim.apl < 12) return H('machine', 'At the machine: close the APL valve to about 20 cmH2O so the bag can push gas into the lungs.', ''); return H('patient', 'Lift the jaw and squeeze the bag. Prove you can ventilate before you paralyse.', 'If you cannot ventilate, you can still wake the patient up. After the paralytic you cannot.'); }
-    if (!nmb) return H('drugs', 'Give the paralytic: rocuronium (or succinylcholine).', '');
+    if (pt.conscious && sim.t - e.d_propofol > 60) return H('drugs', 'Still awake. More propofol.', 'Never paralyse an awake patient.');
+    if (pt.conscious) return H('patient', 'Wait for the eyes to close.', 'Propofol takes 30–60 seconds.', null, 'head');
+    if (!has('locCheck')) return H('patient', 'Check the lash reflex.', 'No blink means asleep.', 'eyes', 'head');
+    if (!has('tape')) return H('patient', 'Tape the eyes closed.', 'It protects the corneas.', 'eyes', 'head');
+    if (!has('mv') && !nmb) { if (sim.apl < 12) return H('machine', 'Machine: close the APL valve to 20.', 'Then the bag can push gas into the lungs.'); if (!S.jaw) return H('patient', 'Lift the jaw.', 'It pulls the tongue off the back of the throat.', 'jaw', 'head'); return H('patient', 'Hold the bag button. Watch the chest rise.', 'Prove you can ventilate before you paralyse. If you cannot, you can still wake the patient.', 'squeeze', 'head'); }
+    if (!nmb) return H('drugs', 'Give rocuronium.', 'Or succinylcholine.');
     const lastN = Math.max(-1, ...pt.given.filter(x => x.drug === 'rocuronium' || x.drug === 'succinylcholine').map(x => x.t));
-    if (nmb && pt.tof === 4 && pt.t - lastN > 200) return H('drugs', 'All four twitches are present: there is no working paralytic on board. Give an intubating dose of rocuronium (0.6–1.2 mg/kg).', '');
-    if (pt.tof > 0) return H('patient', `Keep ventilating and check the train-of-four until it reads 0 of 4.${S.tofSeen ? ' Last: ' + S.tofSeen.n + ' of 4.' : ''}`, 'Intubating before full relaxation risks coughing, trauma and a failed attempt.');
-    if (!S.maskOn && S.failed) return H('patient', 'Put the mask back on and ventilate before you try again.', '');
-    return H('patient', 'Intubate.', '');
+    if (nmb && pt.tof === 4 && pt.t - lastN > 200) return H('drugs', 'Four twitches: no paralytic working. Rocuronium 0.6–1.2 mg/kg.', '');
+    if (pt.tof > 0 || !has('tof0')) return H('patient', `Keep bagging. Twitch check until 0 of 4.${S.tofSeen ? ' Last: ' + S.tofSeen.n + '.' : ''}`, 'Intubating before full relaxation risks coughing, trauma and a failed attempt. 4× speeds this up.', 'tof');
+    if (!S.maskOn && S.failed) return H('patient', 'Mask back on. Ventilate before you try again.', '', 'mask', 'head');
+    return H('patient', 'Intubate.', '', 'intubate', 'head');
   }
-  if (!S.cuff) return H('patient', 'Inflate the cuff.', '');
-  if (!has('confirm')) return H('patient', 'Give two breaths with the bag, then confirm placement.', 'No CO2 means the tube is in the esophagus until proven otherwise.');
-  if (!has('secure')) return H('patient', 'Secure the tube.', '');
-  if (sim.mode !== 'vent') return H('machine', `At the machine: switch Bag → Vent. Set tidal volume to 6–8 mL/kg of ideal weight (${Math.round(ibw * 6)}–${Math.round(ibw * 8)} mL) and PEEP 5.`, '');
+  if (!S.cuff) return H('patient', 'Inflate the cuff.', 'It seals the trachea.', 'cuffUp');
+  if (!has('confirm')) { const k = ['chestL', 'chestR', 'stomach'].find(x => !S.heard[x]); return k ? H('patient', 'Listen: left chest, right chest, stomach.', 'Each tap gives one breath. No CO2 means the tube is in the esophagus until proven otherwise.', k) : H('patient', 'Give another breath and watch for CO2.', '', 'squeeze'); }
+  if (!has('secure')) return H('patient', 'Tape the tube.', '', 'secure');
+  if (sim.mode !== 'vent') return H('machine', `Machine: Bag → Vent. Tidal volume ${Math.round(ibw * 6)}–${Math.round(ibw * 8)} mL, PEEP 5.`, '6–8 mL per kg of ideal weight.');
   if (tvk < 5.9 || tvk > 8.1 || sim.peep < 4) return H('machine', `Ventilator: tidal volume ${Math.round(ibw * 6)}–${Math.round(ibw * 8)} mL (now ${Math.round(sim.tv * 1000)}), PEEP 5 (now ${sim.peep}).`, 'Lung-protective ventilation uses ideal weight.');
-  if (sim.t - S.lastBreathT < 20 && sim.m.etco2 > 47 && sim.t - S.ev.vent > 60) return H('machine', `End-tidal CO2 is ${Math.round(sim.m.etco2)}. Raise the respiratory rate.`, 'Aim for 35–45 mmHg.');
-  if (!has('volatile')) return H('machine', 'Turn on the sevoflurane vaporizer, about 2–2.5%.', 'The propofol is wearing off. A paralysed patient with no anesthetic is aware.');
-  if (!has('d_cefazolin') && !has('incision')) return H('drugs', 'Give the antibiotic before incision: cefazolin.', '');
-  if (fgf > 3.05) return H('machine', 'Lower the fresh gas flow to about 2 L/min and add air so FiO2 is not 100%.', 'Saves agent and heat; air helps prevent absorption atelectasis.');
-  return H(null, has('incision') ? 'Maintenance: watch the monitor.' : 'Stable. Watch the monitor until incision.', '');
+  if (sim.t - S.lastBreathT < 20 && sim.m.etco2 > 47 && sim.t - S.ev.vent > 60) return H('machine', `CO2 is ${Math.round(sim.m.etco2)}. Raise the rate.`, 'Aim for 35–45 mmHg.');
+  if (!has('volatile')) return H('machine', 'Sevoflurane on, about 2%.', 'The propofol is wearing off. A paralysed patient with no anesthetic is aware.');
+  if (!has('d_cefazolin') && !has('incision')) return H('drugs', 'Antibiotic before incision: cefazolin.', '');
+  if (fgf > 3.05) return H('machine', 'Fresh gas down to 2 L/min, with some air.', 'Saves agent and heat. Air helps prevent absorption atelectasis.');
+  return H(null, has('incision') ? 'Stable. Watch the monitor.' : 'Stable. Incision is coming.', '');
 }
 
 // ---------------------------------------------------------------- patient monitor (HUD)
 const hud = (() => {
-  const cv = $('hudwave'), g = cv.getContext('2d'), N = 420, buf = { ecg: new Float32Array(N), pleth: new Float32Array(N), co2: new Float32Array(N) }; let col = 0, colF = 0, ph = 0, last = -1;
+  const cv = $('hudwave'), g = cv.getContext('2d'), N = 420, buf = { ecg: new Float32Array(N), pleth: new Float32Array(N), co2: new Float32Array(N) }; let col = 0, colF = 0, ph = 0, last = -1, beepAt = 0;
   const gs = (x, m, s) => Math.exp(-Math.pow((x - m) / s, 2));
   function reset() { for (const k in buf) buf[k].fill(0); col = 0; colF = 0; }
   function record(dt) {
-    const on = has('monitors'); ph = (ph + dt * sim.hr / 60) % 1;
-    const ecg = !on ? 0 : sim.arrested ? (Math.random() - 0.5) * 0.25 : 0.1 * gs(ph, 0.18, 0.025) - 0.12 * gs(ph, 0.28, 0.008) + gs(ph, 0.3, 0.011) - 0.22 * gs(ph, 0.325, 0.009) + 0.26 * gs(ph, 0.55, 0.05);
-    const amp = clamp((S.pt.map - 30) / 60, 0.12, 1), pl = !on || sim.arrested ? 0 : amp * (gs(ph, 0.5, 0.09) + 0.42 * gs(ph, 0.72, 0.1));
+    const m = S.mon; ph = (ph + dt * sim.hr / 60) % 1;
+    const ecg = !m.ecg ? 0 : sim.arrested ? (Math.random() - 0.5) * 0.25 : 0.1 * gs(ph, 0.18, 0.025) - 0.12 * gs(ph, 0.28, 0.008) + gs(ph, 0.3, 0.011) - 0.22 * gs(ph, 0.325, 0.009) + 0.26 * gs(ph, 0.55, 0.05);
+    const amp = clamp((S.pt.map - 30) / 60, 0.12, 1), pl = !m.probe || sim.arrested ? 0 : amp * (gs(ph, 0.5, 0.09) + 0.42 * gs(ph, 0.72, 0.1));
     colF += dt / 7 * N; const c = Math.floor(colF) % N;
     if (c !== last) { buf.ecg[c] = ecg; buf.pleth[c] = pl; buf.co2[c] = sim.standby ? 0 : sim.co2Y * 713; last = c; col = c; } else if (Math.abs(ecg) > Math.abs(buf.ecg[c])) buf.ecg[c] = ecg;
-    if (on && ph < 0.02 && beepOn && !sim.arrested) beep();
+    if (m.probe && ph < 0.02 && !sim.arrested && S.mode !== 'demo') { const now = performance.now(); if (now - beepAt > 250) { beepAt = now; sfx.beep(330 + Math.max(0, sim.spo2 - 70) * 18); } }
   }
-  let beepAt = 0;
-  function beep() { const now = performance.now(); if (now - beepAt < 250 || !audio) return; beepAt = now; const o = audio.createOscillator(), ga = audio.createGain(); o.frequency.value = 330 + Math.max(0, sim.spo2 - 70) * 18; ga.gain.value = 0.05; o.connect(ga); ga.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.07); }
+  const set = (id, v) => { const n = $(id); if (n.textContent !== v) n.textContent = v; };
   function draw() {
     const w = cv.width, h = cv.height, rows = [['ecg', '#49e07c', 1.25, 0.25], ['pleth', '#46d8f0', 1.5, 0.08], ['co2', '#ffd84a', 55, 0.05]]; g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
     rows.forEach(([k, colr, max, base], i) => { const y0 = (i + 1) * h / 3 - 6, sc = (h / 3 - 12) / max; g.strokeStyle = colr; g.lineWidth = 1.6; g.beginPath(); let pen = false;
       for (let x = 0; x < N; x++) { const gap = (x - col + N) % N; if (gap > 0 && gap < 10) { pen = false; continue; } const y = y0 - (buf[k][x] + base * max) * sc; if (pen) g.lineTo(x * w / N, y); else { g.moveTo(x * w / N, y); pen = true; } } g.stroke(); });
-    const pt = S.pt, on = has('monitors'), n = pt.nibp;
-    $('n-hr').textContent = on ? (sim.arrested ? '0' : Math.round(sim.hr)) : '--';
-    $('n-spo2').textContent = on ? Math.round(Math.min(100, sim.spo2)) : '--'; $('n-spo2').parentNode.classList.toggle('alarm', on && sim.spo2 < 90);
-    $('n-bp').textContent = n.sys == null ? (n.measuring >= 0 ? 'cycling' : '--/--') : Math.round(n.sys) + '/' + Math.round(n.dia); $('n-map').textContent = n.map == null ? '' : '(' + Math.round(n.map) + ')';
-    $('n-bpage').textContent = n.at == null ? '' : n.measuring >= 0 ? '· cycling' : '· ' + fmtT(pt.t - n.at) + ' ago'; $('n-bp').parentNode.classList.toggle('alarm', n.map != null && n.map < 65);
-    const live = !sim.standby && sim.t - S.lastBreathT < 25; $('n-co2').textContent = sim.standby ? '--' : live ? Math.round(sim.m.etco2) : '0'; $('n-rr').textContent = sim.standby ? '' : (live ? Math.round(sim.m.rr) : 0) + '/min · O2 ' + Math.round(sim.m.eto2 || 0);
-    $('n-tof').textContent = S.tofSeen ? S.tofSeen.n + '/4' : '--';
-    const al = sim.alarms[0], ha = $('hudalarm'); ha.className = al ? al.pri : ''; ha.textContent = al ? al.text : '';
+    const pt = S.pt, m = S.mon, n = pt.nibp, box = id => $(id).parentNode, off = (id, v) => box(id).classList.toggle('off', v);
+    set('n-hr', m.ecg || m.probe ? (sim.arrested ? '0' : String(Math.round(sim.hr))) : '--'); off('n-hr', !(m.ecg || m.probe));
+    set('n-spo2', m.probe ? String(Math.round(Math.min(100, sim.spo2))) : '--'); off('n-spo2', !m.probe); box('n-spo2').classList.toggle('alarm', m.probe && sim.spo2 < 90);
+    set('n-bp', !m.cuff ? '--/--' : n.sys == null ? (n.measuring >= 0 ? '···' : '--/--') : Math.round(n.sys) + '/' + Math.round(n.dia)); set('n-map', !m.cuff || n.map == null ? '' : '(' + Math.round(n.map) + ')'); off('n-bp', !m.cuff);
+    set('n-bpage', !m.cuff ? '' : n.measuring >= 0 ? '· cycling' : n.at == null ? '' : '· ' + fmtT(pt.t - n.at) + ' ago'); box('n-bp').classList.toggle('alarm', m.cuff && n.map != null && n.map < 65);
+    const gas = !sim.standby, live = gas && sim.t - S.lastBreathT < 25; set('n-co2', !gas ? '--' : live ? String(Math.round(sim.m.etco2)) : '0'); set('n-rr', !gas ? '' : (live ? Math.round(sim.m.rr) : 0) + '/min'); off('n-co2', !gas);
+    set('n-o2', !gas ? '--' : Math.round(sim.m.fio2 || 21) + ' · ' + (live ? Math.round(sim.m.eto2 || 0) : '--')); off('n-o2', !gas);
+    set('n-tof', S.tofSeen ? S.tofSeen.n + '/4' : '--'); off('n-tof', !S.tofSeen);
+    if (ui.flash) { const id = { probe: 'n-spo2', ecg: 'n-hr', cuff: 'n-bp' }[ui.flash]; ui.flash = null; const b = box(id); b.classList.remove('new'); void b.offsetWidth; b.classList.add('new'); }
+    const al = sim.alarms[0], ha = $('hudalarm'); ha.className = al ? al.pri : ''; set('hudalarm', al ? al.text : '');
   }
   return { reset, record, draw };
 })();
-let audio = null, beepOn = false;
-$('soundBtn').onclick = () => { beepOn = !beepOn; if (beepOn && !audio) audio = new (window.AudioContext || window.webkitAudioContext)(); $('soundBtn').textContent = beepOn ? 'Sound on' : 'Sound off'; };
 
 function drawScreens(gm, gp, w, h) {
   gm.fillStyle = '#02060a'; gm.fillRect(0, 0, w, h); gm.font = 'bold 30px sans-serif'; gm.fillStyle = '#9fb0ba'; gm.fillText(sim.standby ? 'STANDBY' : sim.mode === 'vent' ? sim.ventMode : 'MANUAL', 20, 44);
   if (!sim.standby) { gm.fillStyle = '#ffd84a'; gm.font = 'bold 70px sans-serif'; gm.fillText(String(Math.round(sim.m.etco2)), 20, 140); gm.fillStyle = '#7fd3ff'; gm.fillText(String(Math.round(sim.m.fio2 || 0)), 190, 140); gm.fillStyle = '#7ee08f'; gm.fillText(String(Math.round(sim.m.tve * 1000)), 330, 140); gm.font = '24px sans-serif'; gm.fillStyle = '#9fb0ba'; gm.fillText('EtCO2', 20, 172); gm.fillText('FiO2', 190, 172); gm.fillText('TV mL', 330, 172);
     gm.strokeStyle = '#ffd84a'; gm.lineWidth = 4; gm.beginPath(); for (let x = 0; x < w - 40; x += 6) { const p = ((x / 100 + sim.t / 5) % 1); gm.lineTo(20 + x, 290 - (p < 0.45 ? 60 : 0)); } gm.stroke(); }
-  gp.fillStyle = '#02060a'; gp.fillRect(0, 0, w, h); const on = has('monitors'); gp.font = 'bold 86px sans-serif';
+  gp.fillStyle = '#02060a'; gp.fillRect(0, 0, w, h); const on = S.mon.probe || S.mon.ecg; gp.font = 'bold 86px sans-serif';
   gp.fillStyle = '#49e07c'; gp.fillText(on ? String(Math.round(sim.hr)) : '--', 330, 100); gp.fillStyle = '#46d8f0'; gp.fillText(on ? String(Math.round(Math.min(100, sim.spo2))) : '--', 330, 200); gp.fillStyle = '#eee'; gp.font = 'bold 58px sans-serif'; const n = S.pt.nibp; gp.fillText(n.sys == null ? '--/--' : Math.round(n.sys) + '/' + Math.round(n.dia), 300, 290);
   if (on) { gp.lineWidth = 4; gp.strokeStyle = '#49e07c'; gp.beginPath(); for (let x = 0; x < 290; x += 3) { const p = ((x / 70 + sim.t * sim.hr / 60 / 4) % 1); gp.lineTo(15 + x, 80 - (p > 0.45 && p < 0.5 ? 50 : 0)); } gp.stroke(); gp.strokeStyle = '#46d8f0'; gp.beginPath(); for (let x = 0; x < 290; x += 3) gp.lineTo(15 + x, 180 - 22 * Math.max(0, Math.sin(x / 11 + sim.t * 3))); gp.stroke(); }
 }
@@ -404,16 +632,17 @@ function score() {
   if (S.fault) { const dt = S.fault.fixedAt == null ? null : S.fault.fixedAt - S.fault.t0; add('Machine fault found and fixed: ' + S.fault.f.name, 8, dt == null ? 0 : dt < 90 ? 8 : 5, dt == null ? 'Not fixed. ' + S.fault.f.teach : `Fixed after ${Math.round(dt)} s. ` + S.fault.f.teach); }
   if (S.bigDose.length) items.push({ label: 'Dose far above the usual range', pts: 0, got: -5, note: S.bigDose.map(b => `${DRUGS[b.drug].name} ${b.amount} ${DRUGS[b.drug].unit}`).join(', ') + '. Check for a tenfold error before you push.', crit: false });
   if (sim.arrested) items.push({ label: 'Patient arrested', pts: 0, got: -20, note: 'Prolonged hypoxia led to cardiac arrest.', crit: true });
+  if (S.drill) { const keep = items.filter(i => i.pts === 0 || S.drill.keep.test(i.label)); items.length = 0; items.push(...keep); }
   const max = items.reduce((a, i) => a + i.pts, 0), got = Math.max(0, items.reduce((a, i) => a + i.got, 0)), pct = Math.round(got / max * 100), crits = items.filter(i => i.crit);
   const pass = pct >= 80 && !crits.length, letter = !pass && crits.length ? 'F' : pct >= 90 ? 'A' : pct >= 80 ? 'B' : pct >= 70 ? 'C' : 'F';
   return { items, pct, pass, letter, crits };
 }
 function finish() {
-  if (!S || S.over) return; S.over = true; const graded = S.mode !== 'demo' && !S.fromScript; sim.squeeze = false; S.autoBag = false; closePanel(); closeMachine(); $('caption').hidden = true;
-  const r = score(), e = S.ev, pt = S.pt, key = 'orsim-best-' + S.def.id; if (S.mode !== 'demo') { try { const b = +localStorage.getItem(key) || 0; if (r.pct > b) localStorage.setItem(key, r.pct); } catch (x) { /* storage unavailable */ } }
+  if (!S || S.over) return; S.over = true; const graded = S.mode !== 'demo' && !S.fromScript && !S.drill; $('lscope').hidden = true; document.body.classList.remove('scoping'); closeMore(); S.hold = null; S.laryng = null; S.steth = null; $('tray').innerHTML = ''; sfx.suction(false); sim.squeeze = false; S.autoBag = false; closePanel(); closeMachine(); $('caption').hidden = true;
+  const r = score(), e = S.ev, pt = S.pt, key = S.drill ? 'orsim-drill-' + S.drill.id : 'orsim-best-' + S.def.id; if (S.mode !== 'demo') { try { const b = +localStorage.getItem(key) || 0; if (r.pct > b) localStorage.setItem(key, r.pct); } catch (x) { /* storage unavailable */ } }
   const lost = r.items.filter(i => i.got < i.pts || i.got < 0).sort((a, b) => (b.crit - a.crit) || ((b.pts - b.got) - (a.pts - a.got)));
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  $('debriefCard').innerHTML = `<div class="grade ${r.pass ? 'pass' : 'fail'}"><div class="g">${r.letter}</div><div><h2>${r.pass ? 'Pass' : 'Not yet'} · ${r.pct}%</h2><p>${S.def.name}, ${S.def.proc.toLowerCase()}${S.mode === 'demo' ? ' · demonstration run' : S.mode === 'exam' ? ' · exam mode' : ' · guided mode'}</p><p>${r.crits.length ? 'Critical steps missed: ' + r.crits.map(c => c.label.toLowerCase()).join('; ') + '.' : r.pass ? 'No critical steps missed.' : 'No critical steps missed, but 80% is the pass mark.'}</p></div></div>
+  $('debriefCard').innerHTML = `<div class="grade ${r.pass ? 'pass' : 'fail'}"><div class="g">${r.letter}</div><div><h2>${r.pass ? 'Pass' : 'Not yet'} · ${r.pct}%</h2><p>${S.def.name}, ${S.def.proc.toLowerCase()}${S.drill ? ' · drill: ' + S.drill.name.toLowerCase() : S.mode === 'demo' ? ' · demonstration run' : S.mode === 'exam' ? ' · exam mode' : ' · guided mode'}</p><p>${r.crits.length ? 'Critical steps missed: ' + r.crits.map(c => c.label.toLowerCase()).join('; ') + '.' : r.pass ? 'No critical steps missed.' : 'No critical steps missed, but 80% is the pass mark.'}</p></div></div>
   <div class="stats">${stat(Math.round(S.minSpo2) + '%', 'lowest SpO2')}${stat(Math.round(pt.minMap), 'lowest mean pressure')}${stat(e.intub != null && e.d_propofol != null ? fmtT(e.intub - e.d_propofol) : '--', 'propofol to tube')}${stat(fmtT(sim.t), 'case time')}</div>
   ${S.comp && S.comp.t0 != null ? `<h3>The complication: ${COMPS[S.comp.id].name.toLowerCase()}</h3><p>${COMPS[S.comp.id].what} ${COMPS[S.comp.id].teach}</p>` : ''}
   ${lost.length ? '<h3>What to do differently</h3><ol class="improve">' + lost.slice(0, 6).map(i => `<li class="${i.crit ? 'crit' : ''}"><b>${i.label}.</b> ${i.note}</li>`).join('') + '</ol>' : '<h3>Clean run</h3><p>Nothing to fix. Try exam mode, a harder patient, a complication or a machine fault.</p>'}
@@ -422,68 +651,114 @@ function finish() {
   <div id="savedNote" class="saved"></div>
   <div class="row"><button class="primary big" id="again">Run it again</button><button id="change">Change patient or mode</button><span class="grow"></span><button id="fbBtn2" class="quiet">Send feedback</button></div>
   <p class="fine">Scoring follows a standard adult induction sequence and common teaching dose ranges. It has not been reviewed by a practising anesthesia provider. Your program's rubric and your preceptor come first.</p>`;
-  $('debrief').hidden = false; $('again').onclick = () => newCase(S.def, S.mode === 'demo' ? 'guided' : S.mode, S.opts); $('change').onclick = showStart;
+  $('debrief').hidden = false; $('again').onclick = () => S.drill ? startDrill(S.drill.id) : newCase(S.def, S.mode === 'demo' ? 'guided' : S.mode, S.opts); $('change').onclick = showStart;
   $('fbBtn2').onclick = () => PF.openFeedback({ patient: S.def.id, mode: S.mode, comp: S.comp ? S.comp.id : null, pct: r.pct });
-  PF.track('case_finish', { patient: S.def.id, mode: S.mode, comp: S.comp ? S.comp.id : null, pct: r.pct, pass: r.pass, sec: Math.round(sim.t) });
+  PF.track(S.drill ? 'drill_finish' : 'case_finish', { drill: S.drill ? S.drill.id : null, patient: S.def.id, mode: S.mode, comp: S.comp ? S.comp.id : null, pct: r.pct, pass: r.pass, sec: Math.round(sim.t) });
   if (graded) {
     const note = $('savedNote'), def = S.def, shown = where => { if (S.def !== def || !S.over || !$('savedNote')) return; if (where === 'account') note.innerHTML = 'Saved to your account. <a href="progress.html">See your progress</a>'; else if (PF.currentUser()) note.textContent = 'Saved on this device. It will be copied to your account when the connection is back.'; else { note.innerHTML = 'Saved on this device only. <button id="keepBtn" class="primary">Create a free account to keep it</button> <a href="progress.html">See your progress</a>'; $('keepBtn').onclick = () => PF.openAccount('signup'); } };
     PF.saveAttempt({ patient: def.id, mode: S.mode, comp: S.comp ? S.comp.id : null, fault: !!(S.opts && S.opts.fault), machine: S.opts && S.opts.machine, pct: r.pct, letter: r.letter, passed: r.pass, case_seconds: sim.t, min_spo2: S.minSpo2, items: r.items }).then(res => { shown(res.where); if (res.where !== 'account') { const off = PF.onAuth(u => { if (!u) return; off(); shown(PF.isSynced(res.id) ? 'account' : 'device'); }); } }).catch(() => {});
   }
 }
 
+// ---------------------------------------------------------------- practice drills: one part of the case
+// `to` is how far the case is run for you (correctly) before you take over. `keep` picks the score lines that count.
+const DRILLS = [
+  { id: 'setup', name: 'Set up the room', sub: 'Suction, scope, tube', to: null, keep: /chart|equipment/i, done: () => has('chart') && has('suction') && has('scope') && has('tubeReady') },
+  { id: 'preop', name: 'Pre-op check', sub: 'ID, airway, monitors', to: 'kit', keep: /Identified|allergies|Airway exam|Monitors|Ramped/, done: () => has('id') && has('allergy') && has('airwayExam') && has('iv') && has('monitors') && (!S.def.ramp || has('position')) && S.pt.nibp.sys != null },
+  { id: 'induce', name: 'Induction', sub: 'Oxygen, doses, mask', to: 'monitors', keep: /Preoxygenated|Opioid|Induction dose|asleep; eyes|Proved mask|Paralytic dose|saturation|Blood pressure/, done: () => has('mv') && (has('d_rocuronium') || has('d_succinylcholine')) && has('tof0') },
+  { id: 'tube', name: 'Intubation', sub: 'Scope, tube, listen, tape', to: 'relaxed', keep: /Intubated|Cuff|Confirmed|saturation/, done: () => has('confirm') && has('secure') && has('cuff') },
+  { id: 'vent', name: 'Ventilator', sub: 'Settings, vapor, fresh gas', to: 'secured', keep: /Ventilator|Kept the patient asleep|Fresh gas|Antibiotic|Blood pressure|saturation/, done: null },
+  { id: 'spasm', name: 'Laryngospasm', sub: 'Emergency', comp: 'spasm', to: 'asleep', keep: /Laryngospasm|saturation/, done: () => S.comp.endAt != null },
+  { id: 'cantvent', name: 'Cannot ventilate', sub: 'Emergency', comp: 'cantvent', to: 'asleep', keep: /Difficult mask|saturation/, done: () => has('mv') },
+  { id: 'eso', name: 'Wrong-place tube', sub: 'Emergency', comp: 'eso', to: 'relaxed', keep: /Esophageal|Confirmed|saturation/, done: () => has('confirm') && has('secure') },
+];
+const STAGES = ['kit', 'preop', 'monitors', 'preox', 'asleep', 'relaxed', 'tubed', 'secured'];
+function prep(stage) {
+  if (!stage) return; S.quiet = true; const d = S.def, pt = S.pt, r5 = n => Math.round(n / 5) * 5; let n = 0;
+  const run = (fn, max) => { for (let i = 0; i < max / 0.02 && !fn() && !S.over; i++) { tick(0.02); if (++n % 500 === 0 && pt.nibp.map != null && pt.map < 62 && pt.Ce.phenylephrine < 30) pt.give('phenylephrine', 100); } };
+  const fent = Math.min(150, Math.round(1.5 * pt.doseWt('fentanyl') / 25) * 25), prop = r5((elderly(d) ? 1.2 : 2) * pt.doseWt('propofol')), roc = r5(0.7 * pt.doseWt('rocuronium'));
+  const steps = {
+    kit() { A.chart(); A.suction(); A.scope(); A.tube(d.sex === 'M' ? '7.5' : '7.0'); }, preop() { A.id(); A.allergy(); A.airwayExam(); A.iv(); if (d.ramp) A.position(); },
+    monitors() { A.monitors(); run(() => pt.nibp.sys != null, 90); }, preox() { sim.o2Flow = 10; sim.apl = 0; A.mask(); run(() => has('preox'), 400); },
+    asleep() { A.give('fentanyl', fent); run(() => false, 20); A.give('propofol', prop); run(() => !pt.conscious, 120); A.loc(); A.tape(); },
+    relaxed() { sim.apl = 20; A.jaw(); S.autoBag = true; run(() => has('mv'), 60); A.give('rocuronium', roc); run(() => pt.tof === 0, 300); A.tof(); S.autoBag = false; sim.squeeze = false; },
+    tubed() { A.intubate(); run(() => S.intubated && !S.laryng, 60); A.cuff(); }, secured() { S.autoBag = true; run(() => S.tubeBreaths >= 2, 30); A.confirm(); A.secure(); S.autoBag = false; sim.squeeze = false; },
+  };
+  for (const st of STAGES) { steps[st](); if (st === stage) break; }
+  S.quiet = false; S.log = []; S.mouthT = -9; S.station = null; ui.twitch = null; $('bubble').hidden = true;
+}
+function startDrill(id) {
+  const dr = DRILLS.find(x => x.id === id); if (!dr) return; PF.track('drill_start', { drill: id, patient: pick.pt.id });
+  newCase(pick.pt, 'guided', { machine: $('machPick').value, fault: false, comp: dr.comp || 'none', drill: id }); S.drill = dr; prep(dr.to);
+  say({ setup: 'Nothing is checked yet. Start at the airway cart.', preop: 'Your equipment is ready. The patient is waiting.', induce: 'Monitors are on. Preoxygenate, then induce.', tube: 'Asleep, relaxed, 0 of 4 twitches. Your turn.', vent: 'The tube is in and confirmed. Set up the machine.', spasm: 'The patient has just gone to sleep. Start mask ventilation.', cantvent: 'The patient has just gone to sleep. Start mask ventilation.', eso: 'Asleep, relaxed, 0 of 4 twitches. Intubate.' }[id]);
+  if (dr.comp === 'spasm' || dr.comp === 'cantvent') { sim.apl = 20; S.jaw = false; }
+  if (dr.to) openStation(id === 'vent' ? 'machine' : 'patient'); refresh();
+}
+
 // ---------------------------------------------------------------- start screen
 function showStart() {
-  $('debrief').hidden = true; $('start').hidden = false; const w = $('ptPick'); w.innerHTML = '';
-  PATIENTS.forEach(p => { let best = 0; try { best = +localStorage.getItem('orsim-best-' + p.id) || 0; } catch (x) { /* storage unavailable */ } const b = el('button', p === pick.pt ? 'on' : '', `<b>${p.name}</b><span>${p.age} ${p.sex}, ${p.wt} kg. ${p.blurb}${best ? ' Best: ' + best + '%.' : ''}</span>`); b.onclick = () => { pick.pt = p; showStart(); }; w.appendChild(b); });
+  $('debrief').hidden = true; $('start').hidden = false; $('menu').hidden = true; const w = $('ptPick'); w.innerHTML = '';
+  const best = k => { try { return +localStorage.getItem(k) || 0; } catch (x) { return 0; } };
+  PATIENTS.forEach(p => { const b0 = best('orsim-best-' + p.id), b = el('button', p === pick.pt ? 'on' : '', `<b>${p.name}</b><span>${p.age} ${p.sex}, ${p.wt} kg. ${p.blurb}${b0 ? ' Best: ' + b0 + '%.' : ''}</span>`); b.onclick = () => { pick.pt = p; showStart(); }; w.appendChild(b); });
+  const dw = $('drillPick'); dw.innerHTML = ''; DRILLS.forEach(dr => { const b0 = best('orsim-drill-' + dr.id), b = el('button', '', `${b0 ? '<em>' + b0 + '%</em>' : ''}<b>${dr.name}</b><span>${dr.sub}</span>`); b.onclick = () => startDrill(dr.id); dw.appendChild(b); });
 }
-document.querySelectorAll('#modePick button').forEach(b => b.onclick = () => { pick.mode = b.dataset.m; document.querySelectorAll('#modePick button').forEach(x => x.classList.toggle('on', x === b)); $('go').textContent = pick.mode === 'demo' ? 'Watch the demo' : 'Start case'; });
+document.querySelectorAll('#modePick button').forEach(b => b.onclick = () => { pick.mode = b.dataset.m; document.querySelectorAll('#modePick button').forEach(x => x.classList.toggle('on', x === b)); });
 const begin = mode => { PF.track('case_start', { patient: pick.pt.id, mode: mode || pick.mode, comp: $('compPick').value }); return newCase(pick.pt, mode || pick.mode, { machine: $('machPick').value, fault: $('faultOpt').checked, comp: $('compPick').value }); };
-$('go').onclick = () => begin();
+$('go').onclick = () => { sfx.wake(); begin(); }; $('demoBtn').onclick = () => begin('demo');
 PF.mountChip($('acct')); PF.track('sim_open'); $('fbBtn').onclick = () => PF.openFeedback({ screen: 'start' });
 $('startTour').onclick = () => { begin('guided'); startTour(); };
-$('menuBtn').onclick = showStart; $('finishBtn').onclick = () => { if (S && !S.over) finish(); };
-$('tourBtn').onclick = () => { if (!S || S.over) begin('guided'); startTour(); };
-$('panelClose').onclick = () => { closePanel(); if (room) room.flyTo(null); };
-$('machineClose').onclick = () => { closeMachine(); if (room) room.flyTo(null); };
+const menu = $('menu'), shut = () => { menu.hidden = true; $('menuOpen').setAttribute('aria-expanded', 'false'); };
+$('menuOpen').onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; $('menuOpen').setAttribute('aria-expanded', String(!menu.hidden)); $('soundBtn').textContent = 'Sound: ' + (sfx.on ? 'on' : 'off'); };
+document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== $('menuOpen')) shut(); const m = $('more'); if (m && !m.contains(e.target) && !e.target.closest('#tray')) closeMore(); });
+$('menuBtn').onclick = () => { shut(); showStart(); }; $('finishBtn').onclick = () => { shut(); if (S && !S.over) finish(); };
+$('restartBtn').onclick = () => { shut(); if (!S) return; if (S.drill) startDrill(S.drill.id); else newCase(S.def, S.mode, S.opts); };
+$('tourBtn').onclick = () => { shut(); if (!S || S.over) begin('guided'); startTour(); };
+$('soundBtn').onclick = () => { $('soundBtn').textContent = 'Sound: ' + (sfx.toggle() ? 'on' : 'off'); };
+$('fbBtn3').onclick = () => { shut(); PF.openFeedback({ screen: 'case', patient: S && S.def.id }); };
+$('panelClose').onclick = leave;
+$('machineClose').onclick = () => { closeMachine(); if (room) room.flyTo(null); renderTray(); };
 $('fixBtn').onclick = () => { const f = $('fixList'); f.hidden = !f.hidden; if (!f.hidden) { f.innerHTML = ''; const amb = el('button', '', sim.ambu ? 'Return patient to the circuit' : 'Rescue: self-inflating bag + backup O2'); amb.onclick = () => { sim.ambu = !sim.ambu; say(sim.ambu ? 'Ventilating with the self-inflating bag and backup oxygen.' : 'Patient back on the circuit.'); f.hidden = true; }; f.appendChild(amb);
   ACTIONS.forEach(a => { const b = el('button', '', a.label); b.onclick = () => { const hit = a.run(sim); say(hit ? a.label + ': that was the problem.' : a.label + ': nothing wrong there.', hit ? 'good' : ''); f.hidden = true; }; f.appendChild(b); }); } };
-document.querySelectorAll('#speed button').forEach(b => b.onclick = () => { if (!S) return; S.speed = +b.dataset.s; document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x === b)); });
-document.querySelectorAll('#dock button').forEach(b => b.onclick = () => openStation(b.dataset.st));
+document.querySelectorAll('#speed button').forEach(b => b.onclick = () => { if (!S || S.laryng) return; S.speed = +b.dataset.s; document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x === b)); });
+document.querySelectorAll('#dock button').forEach(b => b.onclick = () => { sfx.wake(); openStation(b.dataset.st); });
+$('hint').onclick = () => { const h = ui.hint; if (!h) return; if (h.st && h.st !== S.station) return openStation(h.st); const w = $('why'); if (h.why) { w.textContent = h.why; w.hidden = !w.hidden; } };
+// A phone must never zoom the page: a double tap or pinch on the room strands people in a zoomed view.
+document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+{ let lastEnd = 0; document.addEventListener('touchend', e => { const now = Date.now(); if (now - lastEnd < 320 && !e.target.closest('input, select, textarea')) e.preventDefault(); lastEnd = now; }, { passive: false }); }
 
 // ---------------------------------------------------------------- 3D room and labels
 const labels = {};
 try {
-  room = createRoom($('scene'), { onPick: id => openStation(id), onHover: id => { for (const k in labels) labels[k].classList.toggle('hover', k === id); } });
+  room = createRoom($('scene'), { onPick: id => { if (S && S.station === id && !SHEET[id]) return; openStation(id); }, onProp: id => S && S.station === 'airway' ? pickUp(id) : false, onHover: id => { for (const k in labels) labels[k].classList.toggle('hover', k === id); } });
   for (const id in STN) { const l = el('div', 'lab', STN[id]); l.onclick = () => openStation(id); $('labels').appendChild(l); labels[id] = l; }
   window.__room = room;
 } catch (err) { console.warn('3D view unavailable; using the station bar only.', err); $('scene').style.display = 'none'; }
 
 // ---------------------------------------------------------------- tour (spotlight walkthrough)
 const TOUR = [
-  [null, 'Welcome to the operating room', 'You are the anesthesia provider. Your job: get this patient safely asleep, secure the airway, and keep them stable until the surgeon cuts. After the tour, drag to look around the room.'],
-  ['#dock', 'Five stations', 'Chart, patient, drug cart, airway cart and anesthesia machine. Tap a station here, or tap the object itself in the room.'],
-  ['lab:chart', 'Start at the chart', 'Weight, height, allergies, history and the airway exam. You will need them for every dose and for the ventilator.'],
-  ['lab:patient', 'The patient', 'Everything you do with your hands: identify, apply monitors, hold the mask, squeeze the bag, check the twitches, intubate.'],
-  ['lab:drugs', 'The drug cart', 'Type the dose you have calculated. The syringe volume comes from the concentration on the label. Nothing stops you giving the wrong dose, just like real life.'],
-  ['lab:airway', 'The airway cart', 'Suction, laryngoscope and tubes. Check them and pick a tube size before the first drug goes in.'],
-  ['lab:machine', 'The anesthesia machine', 'Oxygen flow, the bag and APL valve, the ventilator and the vaporizer. It is the full machine simulator, connected to this patient.'],
-  ['#hud', 'The monitor', 'Heart rate, saturation, blood pressure, CO2 and twitches. It stays blank until you put the monitors on. The cuff only updates when it cycles.'],
-  ['#speed', 'Time', 'The case runs in real time. Speed it up while you preoxygenate or wait for the paralytic.'],
-  ['#coach', 'Guided mode', 'The yellow box tells you the next step and why. Exam mode hides it.'],
-  ['#finishBtn', 'Your grade', 'The case ends shortly after incision, or when you press this. You get a score, pass or fail, and a list of what to do differently.'],
+  [null, 'You are the anesthesia provider', 'Get this patient safely asleep, secure the airway, and keep them stable until incision. Drag to look around the room.'],
+  ['#dock', 'Five places to work', 'Chart, patient, drugs, airway cart, machine. Tap one here, or tap the thing itself in the room.'],
+  ['#hint', 'Your next step', 'The yellow bar always says what to do next. Tap it to go there. Exam mode hides it.'],
+  ['lab:airway', 'Check your equipment', 'Pick up each item and test it: thumb over the suction, snap the blade open, inflate the cuff.'],
+  ['lab:patient', 'Hands on the patient', 'Tap the dots: ID band, finger probe, leads, cuff, mask, eyes. Later you lift the laryngoscope yourself and listen to the chest.'],
+  ['lab:drugs', 'Drugs', 'Type the dose you calculated and push. Nothing stops a wrong dose.'],
+  ['lab:machine', 'The machine', 'Oxygen flow, the bag and APL valve, the ventilator and the vaporizer.'],
+  ['#hud', 'The monitor', 'Each number wakes up when you attach its sensor. Oxygen in and out sits under CO2.'],
+  ['#speed', 'Time', 'The case runs in real time. Speed it up while you wait.'],
+  ['#menuOpen', 'Menu', 'Restart, end the case for your grade, or switch patient and mode.'],
 ];
 let tourI = -1, tourDir = 1;
-function startTour() { closePanel(); closeMachine(); if (room) room.flyTo(null); tourI = 0; tourDir = 1; showTour(); }
+function startTour() { leave(); closeMachine(); tourI = 0; tourDir = 1; showTour(); }
 // Where a tour step points. Station steps light up the object in the room (label plus the space under it);
 // if that is off screen or hidden they fall back to the station's button in the bar.
 function tourRect(sel) {
   if (!sel) return null;
   const box = n => { if (!n) return null; const r = n.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.right > 4 && r.bottom > 4 && r.left < innerWidth - 4 && r.top < innerHeight - 4 ? r : null; };
   if (sel.startsWith('lab:')) { const id = sel.slice(4), sb = room && room.screenBox && !document.body.classList.contains('at-machine') ? room.screenBox(id) : null;
-    if (sb) { const L = Math.max(6, sb.left - 10), T = Math.max(48, sb.top - 34), R = Math.min(innerWidth - 6, sb.right + 10), B = Math.min(innerHeight - 6, sb.bottom + 10), full = (sb.right - sb.left) * (sb.bottom - sb.top);
+    if (sb) { const hb = $('hud').getBoundingClientRect(), bt = $('bottom').getBoundingClientRect(), L = Math.max(6, sb.left - 10), T = Math.max(hb.width > innerWidth * 0.6 ? hb.bottom + 6 : 48, sb.top - 34), R = Math.min(innerWidth - 6, sb.right + 10), B = Math.min(bt.top - 6, sb.bottom + 10), full = (sb.right - sb.left) * (sb.bottom - sb.top);
       if (R - L > 60 && B - T > 60 && (R - L) * (B - T) > full * 0.45) return { left: L, top: T, width: R - L, height: B - T }; }
-    const b = box(document.querySelector(`#dock button[data-st="${id}"]`)); return b ? { left: b.left - 6, top: b.top - 6, width: b.width + 12, height: b.height + 12 } : null; }
-  const r = box(document.querySelector(sel)); return r ? { left: r.left - 8, top: r.top - 8, width: r.width + 16, height: r.height + 16 } : null;
+    const b = box(document.querySelector(`#dock button[data-st="${id}"]`)); return b ? { left: b.left - 4, top: b.top - 4, width: b.width + 8, height: b.height + 8 } : null; }
+  const r = box(document.querySelector(sel)); return r ? { left: r.left - 6, top: r.top - 6, width: r.width + 12, height: r.height + 12 } : null;
 }
 function placeTour() {
   if (tourI < 0) return; const sp = $('spot'), tip = $('tip'), r = tourRect(TOUR[tourI][0]);
@@ -497,7 +772,7 @@ function placeTour() {
 }
 function showTour() {
   const sp = $('spot'), tip = $('tip'), sh = $('tourShield');
-  // skip a step whose target is not on screen (for example the hint box in exam mode)
+  // skip a step whose target is not on screen (for example the yellow bar in exam mode)
   while (tourI >= 0 && tourI < TOUR.length && TOUR[tourI][0] && !tourRect(TOUR[tourI][0])) tourI += tourDir;
   if (tourI < 0 || tourI >= TOUR.length) { sp.hidden = true; tip.hidden = true; sh.hidden = true; tourI = -1; return; }
   const [, title, text] = TOUR[tourI];
@@ -510,58 +785,80 @@ $('tipNext').onclick = () => { tourDir = 1; tourI++; showTour(); }; $('tipSkip')
 async function runDemo() {
   const my = token, live = () => S && token === my && !S.over, sleep = ms => new Promise(r => setTimeout(r, ms));
   const until = async fn => { while (live() && !fn()) await sleep(120); };
-  const cap = async (title, text, st, ms = 3600) => { if (!live()) return; $('caption').hidden = false; $('caption').innerHTML = `<b>${title}</b>${text}`; if (st === 'machine') { closePanel(); room && room.flyTo('machine'); } else if (st) openStation(st); await sleep(ms); };
-  const d = S.def, pt = S.pt, w = n => Math.round(n / 5) * 5, speed = s => { S.speed = s; document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', +x.dataset.s === s)); };
-  const prop = w((elderly(d) ? 1.2 : 2) * pt.doseWt('propofol')), fent = w(1.5 * pt.doseWt('fentanyl') / 5) * 5 > 150 ? 150 : Math.round(1.5 * pt.doseWt('fentanyl') / 25) * 25, roc = w(0.7 * pt.doseWt('rocuronium')), tv = Math.round(7 * pt.ibw / 10) * 10;
-  await cap('Chart', `${d.name}, ${d.age}, ${d.wt} kg. ${d.allergies}. Ideal weight ${Math.round(pt.ibw)} kg, so tidal volume will be about ${tv} mL.`, 'chart', 4500);
-  await cap('Airway cart', 'Suction on, laryngoscope checked, tube and a smaller one ready. All before any drug.', 'airway', 1200); act('suction'); act('scope'); act('tube', d.sex === 'M' ? '7.5' : '7.0'); await sleep(2200);
-  await cap('Patient', 'Identify the patient, confirm allergies and fasting, look at the airway, flush the IV.', 'patient', 1200); act('id'); await sleep(900); act('allergy'); await sleep(900); act('airwayExam'); act('iv'); if (d.ramp) act('position'); await sleep(1500);
-  await cap('Monitors first', 'Pulse oximeter, ECG and blood pressure go on before any drug.', 'patient', 800); act('monitors'); speed(2); await until(() => has('monitors')); await until(() => pt.nibp.sys != null);
-  await cap('Machine', 'Oxygen to 10 L/min, APL valve open, switch on Bag.', 'machine', 2600); sim.o2Flow = 10; sim.apl = 0;
-  await cap('Preoxygenate', 'Mask on with a tight seal. Watch end-tidal O2 climb past 85%. This is the reserve that keeps the patient safe while they are not breathing.', 'patient', 1500); act('mask'); speed(4); await until(() => has('preox')); speed(1);
-  await cap('Opioid', `Fentanyl ${fent} mcg first, to blunt the response to laryngoscopy.`, 'drugs', 2200); act('give', 'fentanyl', fent); await sleep(2500);
-  await cap('Induction', `Propofol ${prop} mg${elderly(d) ? ', a reduced dose for an older patient' : ''}. Expect apnea and a drop in pressure.`, 'drugs', 2200); act('give', 'propofol', prop); speed(2); await until(() => !pt.conscious); speed(1);
-  await cap('Asleep?', 'No response to voice, no lash reflex. Tape the eyes.', 'patient', 1500); act('loc'); await sleep(1000); act('tape');
-  await cap('Can I ventilate?', 'Close the APL to 20, lift the jaw, squeeze the bag. Chest rise and CO2 prove it. Only now is it safe to paralyse.', 'patient', 1200); sim.apl = 20; act('jaw'); S.autoBag = true; speed(2); await until(() => has('mv')); speed(1);
-  await cap('Paralytic', `Rocuronium ${roc} mg. Keep ventilating while it works.`, 'drugs', 2200); act('give', 'rocuronium', roc); speed(4); await until(() => pt.tof === 0); speed(1);
-  await cap('Twitches', 'Train-of-four reads 0 of 4. Now intubate.', 'patient', 1500); act('tof'); await sleep(1500); S.autoBag = false; sim.squeeze = false; act('intubate'); speed(2); await until(() => S.intubated || !S.busy); speed(1);
-  await cap('Confirm', 'Cuff up, two breaths, CO2 on the capnograph, breath sounds both sides. Then secure the tube.', 'patient', 1200); act('cuff'); S.autoBag = true; speed(2); await until(() => S.tubeBreaths >= 2); speed(1); act('confirm'); await sleep(1200); act('secure'); S.autoBag = false; sim.squeeze = false;
-  await cap('Ventilator', `Switch to the ventilator: ${tv} mL (7 mL/kg of ideal weight), rate 12, PEEP 5. Sevoflurane on so the patient stays asleep as the propofol wears off. Fresh gas down to 2 L/min with air.`, 'machine', 5200); sim.mode = 'vent'; sim.tv = tv / 1000; sim.rr = 12; sim.peep = 5; sim.vapDial = 3; sim.o2Flow = 1; sim.airFlow = 1;
-  await cap('Antibiotic', `Cefazolin ${range('cefazolin').lo / 1000} g before incision.`, 'drugs', 2200); act('give', 'cefazolin', range('cefazolin').lo); closePanel(); room && room.flyTo(null); speed(4);
-  let pressors = 0; while (live() && !has('incision')) { if (pt.nibp.map != null && pt.nibp.map < 65 && pt.Ce.phenylephrine < 30 && pressors < 4) { pressors++; await cap('Low pressure', 'Mean pressure is under 65. Phenylephrine 100 mcg.', 'drugs', 1800); act('give', 'phenylephrine', 100); closePanel(); } if (pt.macFrac > 1.05) sim.vapDial = 2; await sleep(400); }
-  await cap('Incision', 'Stable on the ventilator, asleep, pressure treated. That is a complete induction. The score sheet shows every step.', null, 4200); if (live()) finish();
+  const go = st => { if (!live()) return; if (st === 'machine') { leave(); room && room.flyTo('machine'); } else if (st === 'head' || st === 'patient') { if (S.station !== 'patient') openStation('patient'); S.pview = st; room && room.flyTo(st, 0.8); } else if (st && S.station !== st) openStation(st); };
+  const cap = async (title, text, st, ms = 3200) => { if (!live()) return; $('caption').hidden = false; $('caption').innerHTML = `<b>${title}</b>${text}`; go(st); await sleep(ms); };
+  const d = S.def, pt = S.pt, w = n => Math.round(n / 5) * 5, speed = s => { S.speed = s; document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', +x.dataset.s === s)); }, P = room && room.props;
+  const prop = w((elderly(d) ? 1.2 : 2) * pt.doseWt('propofol')), fent = Math.min(150, Math.round(1.5 * pt.doseWt('fentanyl') / 25) * 25), roc = w(0.7 * pt.doseWt('rocuronium')), tv = Math.round(7 * pt.ibw / 10) * 10, size = d.sex === 'M' ? '7.5' : '7.0';
+  await cap('Chart', `${d.name}, ${d.age}, ${d.wt} kg. ${d.allergies}. Ideal weight ${Math.round(pt.ibw)} kg, so tidal volume will be about ${tv} mL.`, 'chart', 4200);
+  await cap('Airway cart', 'Test everything before any drug. Suction first: thumb over the tip, the needle climbs.', 'airway', 1300);
+  if (P && live()) { S.hold = { id: 'yank', step: 1 }; P.gauge(0.16); await sleep(1100); P.gauge(0.9); await sleep(1100); P.gauge(0.16); } act('suction'); await sleep(500); S.hold = null; await sleep(700);
+  await cap('Laryngoscope', 'Snap the blade open. A bright white light, or you swap the handle.', 'airway', 300);
+  if (P && live()) { S.hold = { id: 'scope', step: 1 }; await sleep(900); P.bright(1); P.set('scope', 'open', 1); P.set('scope', 'light', 1); await sleep(1300); } act('scope'); await sleep(600); if (P) { P.set('scope', 'open', 0); P.set('scope', 'light', 0); } S.hold = null; await sleep(700);
+  await cap('Tube', `Size ${size}. Inflate the cuff to check it holds, deflate, load the stylet.`, 'airway', 300);
+  if (P && live()) { const id = 'tube' + size; S.hold = { id, step: 1 }; await sleep(900); P.syringeOn(id, true); P.plunger(1); P.set(id, 'cuff', 1); await sleep(1100); P.plunger(0); P.set(id, 'cuff', 0); await sleep(600); P.syringeOn(id, false); P.set(id, 'stylet', 1); await sleep(700); } act('tube', size); await sleep(500); S.hold = null; await sleep(600);
+  await cap('Patient', 'Check the band, ask about allergies and fasting, look in the mouth, flush the IV.', 'patient', 1200); act('id'); await sleep(1400); act('allergy'); await sleep(2200); act('airwayExam'); await sleep(1500); act('iv'); if (d.ramp) { await sleep(800); act('position'); } await sleep(1000);
+  await cap('Monitors first', 'Finger probe, ECG leads, blood pressure cuff. Each number wakes up as its sensor goes on.', 'patient', 900); act('probe'); await sleep(1100); act('ecg'); await sleep(1100); act('cuffOn'); speed(2); await until(() => pt.nibp.sys != null); speed(1);
+  await cap('Machine', 'Oxygen to 10 L/min, APL valve open, switch on Bag.', 'machine', 2400); sim.o2Flow = 10; sim.apl = 0;
+  await cap('Preoxygenate', 'Mask on with a tight seal. Watch oxygen out climb past 85. That reserve keeps the patient safe while they are not breathing.', 'head', 1400); act('mask'); speed(4); await until(() => has('preox')); speed(1);
+  await cap('Opioid', `Fentanyl ${fent} mcg first, to blunt the response to laryngoscopy.`, 'drugs', 2000); act('give', 'fentanyl', fent); await sleep(2200);
+  await cap('Induction', `Propofol ${prop} mg${elderly(d) ? ', a smaller dose for an older patient' : ''}. Expect apnea and a drop in pressure.`, 'drugs', 2000); act('give', 'propofol', prop); go('head'); speed(2); await until(() => !pt.conscious); speed(1);
+  await cap('Asleep?', 'No lash reflex. Tape the eyes.', 'head', 1300); act('loc'); await sleep(1000); act('tape');
+  await cap('Can I ventilate?', 'APL to 20, lift the jaw, squeeze the bag. Chest rise and CO2 prove it. Only now is it safe to paralyse.', 'head', 1200); sim.apl = 20; act('jaw'); S.autoBag = true; speed(2); await until(() => has('mv')); speed(1);
+  await cap('Paralytic', `Rocuronium ${roc} mg. Keep ventilating while it works.`, 'drugs', 2000); act('give', 'rocuronium', roc); go('patient'); speed(4); await until(() => pt.tof === 0); speed(1);
+  await cap('Twitches', 'Four pulses to the wrist, no thumb movement: 0 of 4.', 'patient', 1200); act('tof'); await sleep(2400); S.autoBag = false; sim.squeeze = false;
+  await cap('Intubate', 'Blade in, lift along the handle, cords in view, tube through.', 'head', 900); act('intubate'); await until(() => S.intubated && !S.laryng);
+  await cap('Confirm', 'Cuff up. Listen left, right, stomach. CO2 on every breath. Then tape the tube.', 'head', 900); act('cuff'); await sleep(900); for (const k of ['chestL', 'chestR', 'stomach']) { act('listen', k); await until(() => !S.steth); await sleep(300); } if (!has('confirm')) { S.autoBag = true; await until(() => S.tubeBreaths >= 2); S.autoBag = false; sim.squeeze = false; act('confirm'); } await sleep(900); act('secure'); await sleep(900);
+  await cap('Ventilator', `Bag to Vent: ${tv} mL (7 mL/kg of ideal weight), rate 12, PEEP 5. Sevoflurane on. Fresh gas down to 2 L/min with air.`, 'machine', 4800); sim.mode = 'vent'; sim.tv = tv / 1000; sim.rr = 12; sim.peep = 5; sim.vapDial = 3; sim.o2Flow = 1; sim.airFlow = 1;
+  await cap('Antibiotic', `Cefazolin ${range('cefazolin').lo / 1000} g before incision.`, 'drugs', 2000); act('give', 'cefazolin', range('cefazolin').lo); leave(); speed(4);
+  let pressors = 0; while (live() && !has('incision')) { if (pt.nibp.map != null && pt.nibp.map < 65 && pt.Ce.phenylephrine < 30 && pressors < 4) { pressors++; await cap('Low pressure', 'Mean pressure is under 65. Phenylephrine 100 mcg.', 'drugs', 1600); act('give', 'phenylephrine', 100); leave(); } if (pt.macFrac > 1.05) sim.vapDial = 2; await sleep(400); }
+  await cap('Incision', 'Asleep, stable, on the ventilator. That is a complete induction. The score sheet shows every step.', null, 3800); if (live()) finish();
 }
 
 // ---------------------------------------------------------------- main loop
 let lastTs = performance.now(), acc = 0, uiT = 0;
 function frame(ts) {
-  const dtReal = Math.min(0.1, (ts - lastTs) / 1000); lastTs = ts;
+  const dtReal = Math.min(0.1, (ts - lastTs) / 1000); lastTs = ts; const atM = document.body.classList.contains('at-machine');
   if (S && !S.over) {
     acc += dtReal * S.speed; let n = 0; while (acc >= 0.02 && n < 40) { tick(0.02); hud.record(0.02); acc -= 0.02; n++; if (S.over) break; } if (n === 40) acc = 0;
-    if (ts - uiT > 100) {
+    scopeUI(ts);
+    if (ts - uiT > 100 && S && !S.over) {
       uiT = ts; hud.draw(); $('clock').textContent = fmtT(sim.t);
-      const h = S.mode === 'guided' ? hint() : null; $('hint').innerHTML = h ? h.t + (h.why ? `<small>${h.why}</small>` : '') : ''; $('mhint').textContent = h ? h.t : 'Drag the knobs. Tap a key on the display, turn the wheel, press to confirm.';
-      for (const k in labels) labels[k].classList.toggle('next', !!h && h.st === k); document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('next', !!h && h.st === b.dataset.st));
-      const e = S.ev, ph = S.intubated ? 4 : has('d_propofol') ? (has('mv') || has('d_rocuronium') || has('d_succinylcholine') ? 3 : 2) : has('mask') ? 1 : 0; [...$('phases').children].forEach((li, i) => { li.className = i < ph ? 'done' : i === ph ? 'cur' : ''; }); void e;
+      const h = S.mode === 'guided' ? hint() : null, hk = h ? h.t + '|' + h.st + '|' + S.station : ''; ui.hint = h;
+      if (hk !== ui.hintKey) { ui.hintKey = hk; $('why').hidden = true; const hb = $('hint'); hb.innerHTML = ''; if (h) { hb.appendChild(el('span', '', h.t)); if (h.st && h.st !== S.station) hb.appendChild(el('span', 'go', STN[h.st].replace(/^Anesthesia /, '').replace(/^(.)/, c => c.toUpperCase()) + ' ›')); else if (h.why) hb.appendChild(el('span', 'q', '?')); } }
+      { const t = h && h.st === 'machine' ? h.t : '', tvk = sim.tv * 1000 / S.pt.ibw; window.__or.want = !t ? null : /APL/.test(t) ? 'apl' : /Bag → Vent/.test(t) ? 'mode' : /Sevoflurane/.test(t) ? 'vapDial' : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? 'tv' : 'peep') : /Raise the rate/.test(t) ? 'rr' : /xygen|Fresh gas/.test(t) ? 'o2Flow' : null; }
+      $('mhint').textContent = h && h.st === 'machine' ? h.t.replace(/^Machine: /, '').replace(/^(.)/, c => c.toUpperCase()) : h ? 'Nothing to change here.' : '';
+      for (const k in labels) labels[k].classList.toggle('next', !!h && h.st === k && S.station !== k); document.querySelectorAll('#dock button').forEach(b => { b.classList.toggle('next', !!h && h.st === b.dataset.st && S.station !== h.st); b.classList.toggle('cur', S.station === b.dataset.st); });
+      document.querySelectorAll('#tray [data-k]').forEach(b => b.classList.toggle('next', !!h && h.st === S.station && h.spot === b.dataset.k)); $('n-o2').parentNode.classList.toggle('look', !!h && h.spot === 'o2');
+      if (h && h.v && h.st === 'patient' && S.station === 'patient' && h.v !== S.pview && ts - (ui.userView || 0) > 6000) setPview(h.v);
+      drawSpots(h && h.st === S.station ? h.spot : null); renderTray();
+      const br = $('bagRead'); if (br) { if (sim.squeeze) ui.sqPk = Math.max(ui.sqPk || 0, sim.pt.V - S.br.lo); else if (sim.t - S.lastBreathT > 4) ui.sqPk = 0; br.textContent = sim.squeeze ? `${Math.round(Math.max(0, sim.Pc || 0))} cmH2O · ${Math.round((ui.sqPk || 0) * 1000)} mL` : sim.apl < 8 ? 'APL open: no pressure' : ui.sqPk > 0.05 ? `last breath ${Math.round(ui.sqPk * 1000)} mL` : 'hold to give a breath'; }
+      const ph = S.intubated ? 4 : has('d_propofol') ? (has('mv') || has('d_rocuronium') || has('d_succinylcholine') ? 3 : 2) : has('mask') ? 1 : 0; [...$('phases').children].forEach((li, i) => { li.className = i < ph ? 'done' : i === ph ? 'cur' : ''; });
       if (S.busy) $('busyBar').style.width = clamp((sim.t - S.busy.t0) / S.busy.dur * 100, 0, 100) + '%';
-      if (S.station === 'patient' && ts - refreshT > 1000 && !sim.squeeze && document.activeElement.tagName !== 'INPUT') { refreshT = ts; renderPanel(); }
+      if (S.drill && S.drill.done && !S.endAt && S.drill.done()) { S.endAt = sim.t + 5; say('Drill complete.', 'good'); }
     }
-  }
+  } else { scopeUI(ts); if (ts - uiT > 300) { uiT = ts; drawSpots(null); } }
   if (tourI >= 0) placeTour();
-  if (room && room.setInset) { const p = $('panel'); let ins = [0, 0, 0, 0];
-    if (!p.hidden && !document.body.classList.contains('at-machine')) { const r = p.getBoundingClientRect(), hr = $('hud').getBoundingClientRect(), top = hr.width > innerWidth * 0.6 ? hr.bottom : 48;
-      ins = r.width < innerWidth * 0.7 ? (r.left < innerWidth / 2 ? [r.right, 0, 0, 0] : [0, 0, innerWidth - r.left, 0]) : [0, top, 0, innerHeight - r.top]; }
+  { const hb = $('hud').getBoundingClientRect(); document.documentElement.style.setProperty('--hudb', (hb.width > innerWidth * 0.6 ? hb.bottom : 46) + 'px'); }
+  if (room && room.setInset) { let ins = [0, 0, 0, 0]; const p = $('panel'), hr = $('hud').getBoundingClientRect(), wide = hr.width <= innerWidth * 0.6, top = wide ? 46 : hr.bottom, bt = $('bottom').getBoundingClientRect(), ls = $('lscope');
+    if (!atM) { if (!p.hidden) { const r = p.getBoundingClientRect(); ins = r.width < innerWidth * 0.7 ? [r.right, 0, 0, 0] : [0, top, 0, innerHeight - r.top]; }
+      else if (!ls.hidden) { const r = ls.getBoundingClientRect(); ins = r.width > innerWidth * 0.7 ? [0, top, 0, innerHeight - r.top] : [0, top, 0, 0]; }
+      else if (S && S.station) ins = [0, top, wide && innerWidth > 900 ? hr.width * 0.5 : 0, innerHeight - bt.top]; }
     room.setInset(...ins); }
   if (room) {
-    const st = S ? { breath: clamp(sim.pt.V / 0.6, 0, 1.3), monitors: has('monitors'), mask: S.maskOn, ett: !!S.intubated || S.lma, eyesOpen: S.pt.conscious, taped: has('tape'), bag: clamp(sim.res / 3, 0.1, 1) * (sim.squeeze ? 0.6 : 1), bellows: sim.mode === 'vent' ? clamp(sim.res / 1.5, 0, 1) : 1, absorbent: sim.f.absorbent, draped: has('incision'), drawScreens } : null;
+    let st = null;
+    if (S) { const L = S.laryng, pt = S.pt, m = S.mon, tubeGo = (L && (L.phase === 'tube' || (L.phase === 'out' && L.res))) || (S.intubated && !L);
+      ui.tubeK = tubeGo ? Math.min(1, ui.tubeK + dtReal / (L ? 2.6 : 0.01)) : 0; if (!S.over) syncProps();
+      st = { breath: clamp(sim.pt.V / 0.6, 0, 1.3), probe: m.probe, ecg: m.ecg, cuff: m.cuff, nerve: S.nerve, mask: S.maskOn && !L, ett: ui.tubeK > 0 && !S.lma, tubeK: ui.tubeK, lma: S.lma, opa: S.opa && !S.intubated && !S.lma, mouthOpen: !!L || S.mouthT > 0, secured: !!S.secured && !!S.intubated, cuffUp: S.cuff, steth: S.steth ? S.steth.spot : null,
+        circuit: !!(S.maskOn || S.lma || (S.intubated && !L)), eyesOpen: pt.conscious, taped: has('tape'), bag: clamp(sim.res / 3, 0.1, 1) * (sim.squeeze ? 0.6 : 1), bellows: sim.mode === 'vent' ? clamp(sim.res / 1.5, 0, 1) : 1, absorbent: sim.f.absorbent, draped: has('incision'), drawScreens }; }
     room.update(dtReal, st);
-    for (const id in labels) { const p = room.project(id); const l = labels[id]; l.style.display = p.visible && !document.body.classList.contains('at-machine') ? '' : 'none'; l.style.left = p.x + 'px'; l.style.top = p.y + 'px'; }
+    const free = !S || !S.station || atM; for (const id in labels) { const p = room.project(id), l = labels[id]; l.style.display = p.visible && free && !atM && !(S && S.laryng) ? '' : 'none'; l.style.left = p.x + 'px'; l.style.top = p.y + 'px'; }
+    placeSpots();
   }
   requestAnimationFrame(frame);
 }
 // advance(): step the case synchronously (used by automated checks; independent of the frame clock)
-window.__orapp = { get S() { return S; }, act, openStation, finish, score, begin, hint, PATIENTS, COMPS, advance(sec) { for (let i = 0; i < sec / 0.02 && S && !S.over; i++) { tick(0.02); hud.record(0.02); } } };
+window.__orapp = { get S() { return S; }, act, openStation, finish, score, begin, hint, startDrill, DRILLS, PATIENTS, COMPS, sfx, advance(sec) { for (let i = 0; i < sec / 0.02 && S && !S.over; i++) { tick(0.02); hud.record(0.02); } } };
 showStart();
-// Links can open straight into a mode: sim.html?mode=demo, sim.html?tour=1
-{ const q = new URLSearchParams(location.search), m = q.get('mode'); if (q.has('tour')) { begin('guided'); startTour(); } else if (['demo', 'guided', 'exam'].includes(m)) begin(m); }
+// Links can open straight into a mode or drill: sim.html?mode=demo, sim.html?tour=1, sim.html?drill=tube
+{ const q = new URLSearchParams(location.search), m = q.get('mode'); if (q.has('tour')) { begin('guided'); startTour(); } else if (q.get('drill')) startDrill(q.get('drill')); else if (['demo', 'guided', 'exam'].includes(m)) begin(m); }
 requestAnimationFrame(frame);

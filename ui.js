@@ -100,7 +100,8 @@
   let sel = null; // { k, val, until }
   const qkEls = QK.map((k, i) => {
     const b = el('button', 'qk', `<span class="l">${k.l}</span><span class="v"></span>`);
-    b.onclick = () => { if (!k.on()) return; if (sel && sel.k === k) return confirmSel(); sel = { k, val: k.get(), until: performance.now() + 12000 }; };
+    b.onclick = () => { if (!k.on()) return; if (sel && sel.k === k) return confirmSel(); sel = { k, val: k.get(), until: performance.now() + 12000 };
+      if (matchMedia('(pointer: coarse), (max-width: 900px)').matches) dial.open({ name: k.l.replace('TV mL', 'Tidal volume').replace('RR', 'Respiratory rate').replace('Pmax', 'Pressure limit').replace('Pinsp', 'Inspiratory pressure'), unit: { 'TV mL': 'mL', RR: '/min', PEEP: 'cmH2O', Pmax: 'cmH2O', Pinsp: 'cmH2O' }[k.l] || '', fmt: v => String(k.fmt(v)), min: k.min, max: k.max, step: k.step, get: () => sel && sel.k === k ? sel.val : k.get(), set: v => { if (sel && sel.k === k) { sel.val = v; sel.until = performance.now() + 60000; } }, done: () => { if (sel && sel.k === k) confirmSel(); } }); };
     $('quick').appendChild(b); return b;
   });
   function turn(d) { if (!sel) return; sel.val = clamp(+(sel.val + d * sel.k.step).toFixed(3), sel.k.min, sel.k.max); sel.until = performance.now() + 12000; }
@@ -109,16 +110,40 @@
   $('display').addEventListener('wheel', e => { if (sel) { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); } }, { passive: false });
 
   // ================= hardware: helpers =================
+  // Every knob works three ways: drag it (mouse), scroll over it, or tap it to open a large control with − / +, a slider and common settings.
+  // On a touch screen a tap or drag always opens the large control: the drawn knobs are too small to turn with a thumb.
+  const hwSvg = $('hw'), svgY = e => { const p = hwSvg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(hwSvg.getScreenCTM().inverse()).y; };
+  const dial = (() => {
+    const box = el('div', ''); box.id = 'dial'; box.hidden = true;
+    box.innerHTML = '<div class="dh"><b id="dialName"></b><output id="dialVal"></output><button id="dialDone" class="on">Done</button></div><div class="dr"><button id="dialDn" aria-label="Less">−</button><input id="dialRange" type="range" aria-label="Setting"><button id="dialUp" aria-label="More">+</button></div><div class="dp" id="dialPre"></div>';
+    document.body.appendChild(box); let cur = null, rep = 0;
+    const show = () => { if (!cur) return; const v = cur.get(); $('dialVal').textContent = (cur.fmt ? cur.fmt(v) : v) + (cur.unit && !(cur.fmt && cur.fmt(v) !== String(v) && isNaN(parseFloat(cur.fmt(v)))) ? ' ' + cur.unit : ''); $('dialRange').value = v; [...$('dialPre').children].forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.v - v) < cur.step / 2)); };
+    const setV = v => { if (!cur) return; v = clamp(Math.round(v / cur.step) * cur.step, cur.min, cur.max); cur.set(+v.toFixed(3)); show(); };
+    const stepBtn = (b, d) => { const stop = () => { clearTimeout(rep); clearInterval(rep); }; b.addEventListener('pointerdown', e => { e.preventDefault(); if (!cur) return; setV(cur.get() + d * cur.step); stop(); rep = setTimeout(() => { rep = setInterval(() => setV(cur.get() + d * cur.step * (cur.max - cur.min > 30 ? 2 : 1)), 70); }, 350); }); ['pointerup', 'pointerleave', 'pointercancel'].forEach(k => b.addEventListener(k, stop)); b.style.touchAction = 'none'; };
+    stepBtn($('dialDn'), -1); stepBtn($('dialUp'), 1); $('dialRange').addEventListener('input', e => setV(+e.target.value)); $('dialDone').onclick = () => close();
+    function open(o) { if (cur && cur !== o && cur.done) cur.done(); cur = o; $('dialName').textContent = o.name || 'Setting'; const r = $('dialRange'); r.min = o.min; r.max = o.max; r.step = o.step; const p = $('dialPre'); p.innerHTML = ''; (o.presets || []).forEach(([v, l]) => { const b = el('button', '', l); b.dataset.v = v; b.onclick = () => setV(v); p.appendChild(b); }); $('dialDone').textContent = o.done ? 'Confirm' : 'Done'; box.hidden = false; document.body.classList.add('dial-open'); show(); }
+    function close() { const c = cur; cur = null; box.hidden = true; document.body.classList.remove('dial-open'); if (c && c.done) c.done(); }
+    document.addEventListener('pointerdown', e => { if (cur && !box.contains(e.target) && !e.target.closest('.knob')) close(); });
+    return { open, close, show, get cur() { return cur; } };
+  })();
+  const CTL = {};
   function knob(node, o) {
-    node.classList.add('knob'); node.setAttribute('tabindex', '0'); node.setAttribute('role', 'slider');
-    let sx, sy, v0, drag = false;
-    const apply = v => { v = clamp(Math.round(v / o.step) * o.step, o.min, o.max); o.set(+v.toFixed(3)); };
-    const sens = (o.max - o.min) / (o.travel || 180);
-    node.addEventListener('pointerdown', e => { drag = true; sx = e.clientX; sy = e.clientY; v0 = o.get(); node.setPointerCapture(e.pointerId); e.preventDefault(); });
-    node.addEventListener('pointermove', e => { if (drag) apply(v0 + ((e.clientX - sx) - (e.clientY - sy)) * sens); });
-    const up = () => { drag = false; }; node.addEventListener('pointerup', up); node.addEventListener('pointercancel', up);
+    o.node = node; node.classList.add('knob'); node.setAttribute('tabindex', '0'); node.setAttribute('role', 'slider');
+    let sx, sy, v0, drag = false, moved = false;
+    const apply = v => { v = clamp(Math.round(v / o.step) * o.step, o.min, o.max); o.set(+v.toFixed(3)); if (dial.cur === o) dial.show(); };
+    const sens = (o.max - o.min) / (o.travel || 260);
+    node.addEventListener('pointerdown', e => { e.preventDefault(); if (e.pointerType !== 'mouse') return dial.open(o); drag = true; moved = false; sx = e.clientX; sy = e.clientY; v0 = o.get(); node.setPointerCapture(e.pointerId); });
+    node.addEventListener('pointermove', e => { if (!drag) return; const d = (e.clientX - sx) - (e.clientY - sy); if (Math.abs(d) > 3) moved = true; if (moved) apply(v0 + d * sens); });
+    node.addEventListener('pointerup', () => { if (drag && !moved) dial.open(o); drag = false; }); node.addEventListener('pointercancel', () => { drag = false; });
     node.addEventListener('wheel', e => { e.preventDefault(); apply(o.get() + (e.deltaY < 0 ? o.step : -o.step)); }, { passive: false });
-    node.addEventListener('keydown', e => { const m = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (m) { e.preventDefault(); apply(o.get() + m * o.step); } });
+    node.addEventListener('keydown', e => { const m = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (m) { e.preventDefault(); apply(o.get() + m * o.step); } else if (e.key === 'Enter') dial.open(o); });
+    return o;
+  }
+  // Drag the float in a flow tube straight to the flow you want.
+  function slide(node, o, y0, y1) {
+    node.classList.add('knob'); let on = false; const put = e => { const v = clamp((y0 - svgY(e)) / (y0 - y1) * (o.max - o.min) + o.min, o.min, o.max); o.set(+(Math.round(v / o.step) * o.step).toFixed(3)); if (dial.cur === o) dial.show(); };
+    node.addEventListener('pointerdown', e => { e.preventDefault(); on = true; node.setPointerCapture(e.pointerId); put(e); if (e.pointerType !== 'mouse') dial.open(o); });
+    node.addEventListener('pointermove', e => { if (on) put(e); }); ['pointerup', 'pointercancel'].forEach(k => node.addEventListener(k, () => { on = false; }));
   }
   function press(node, fn) { node.addEventListener('click', fn); node.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } }); }
   function hold(node, on, off) {
@@ -170,7 +195,8 @@
     sv('circle', { cx: t.x, cy: 456, r: 21, fill: t.light ? 'url(#gKnobL)' : 'url(#gKnob)', stroke: t.c, 'stroke-width': 3.5, filter: 'url(#fSh)' }, K);
     if (t.light) for (let a = 0; a < 360; a += 30) { const [x, y] = polar(t.x, 456, 21, a); sv('circle', { cx: x, cy: y, r: 2.6, fill: '#aab3bb' }, K); }
     t.ptr = sv('g', {}, K); sv('rect', { x: t.x - 1.5, y: 438, width: 3, height: 11, rx: 1.5, fill: t.light ? '#2e9e4f' : '#fff' }, t.ptr);
-    knob(K, { get: () => sim[t.key], set: v => { sim[t.key] = v; }, min: 0, max: 10, step: 0.1, travel: 260 });
+    const fo = CTL[t.key] = knob(K, { name: { O2: 'Oxygen flow', AIR: 'Air flow', N2O: 'Nitrous oxide flow' }[t.l] || t.l + ' flow', unit: 'L/min', fmt: v => v.toFixed(1), presets: [[0, 'Off'], [1, '1'], [2, '2'], [6, '6'], [10, '10']], get: () => sim[t.key], set: v => { sim[t.key] = v; }, min: 0, max: 10, step: 0.1, travel: 300 });
+    slide(sv('rect', { x: t.x - 17, y: TT - 10, width: 34, height: TH + 24, fill: 'transparent', 'aria-label': t.l + ' flow tube' }, G), fo, TBm, TBm - TH);
   });
 
   // static tick sets
@@ -179,9 +205,18 @@
   [0, 20, 40, 60, 80].forEach(v => { const a = -130 + v / 80 * 260, [x1, y1] = polar(258, 322, 35, a), [x2, y2] = polar(258, 322, 30, a), [tx, ty] = polar(258, 322, 23, a); sv('line', { x1, y1, x2, y2 }, $('pawTicks')); sv('text', { x: tx, y: ty + 3, 'text-anchor': 'middle' }, $('pawTicks'), v); });
   [0, 1, 2, 3, 4, 5, 6, 7, 8].forEach(v => { const a = -150 + v / 8 * 300, [x, y] = polar(606, 232, 29, a); sv('text', { x, y: y + 3, 'text-anchor': 'middle', style: 'font-size:8px;fill:#23282d' }, $('vapTicks'), v); });
 
-  knob($('aplKnob'), { get: () => sim.apl, set: v => { sim.apl = v; }, min: 0, max: 70, step: 1 });
-  knob($('vapKnob'), { get: () => sim.vapDial, set: v => { sim.vapDial = v; }, min: 0, max: 8, step: 0.2 });
-  press($('bvSwitch'), () => { sim.mode = sim.mode === 'vent' ? 'bag' : 'vent'; sim.res = Math.min(sim.res, sim.mode === 'vent' ? 1.5 : 4); note('Bag/Vent switch to ' + (sim.mode === 'vent' ? 'VENT' : 'BAG')); });
+  CTL.apl = knob($('aplKnob'), { name: 'APL valve', unit: 'cmH2O', fmt: v => v === 0 ? 'Open (MIN)' : String(v), presets: [[0, 'Open'], [20, '20'], [30, '30']], get: () => sim.apl, set: v => { sim.apl = v; }, min: 0, max: 70, step: 1, travel: 420 });
+  CTL.vapDial = knob($('vapKnob'), { name: 'Sevoflurane vaporizer', unit: '%', fmt: v => v === 0 ? 'Off' : v.toFixed(1), presets: [[0, 'Off'], [1, '1'], [2, '2'], [3, '3']], get: () => sim.vapDial, set: v => { sim.vapDial = v; }, min: 0, max: 8, step: 0.2, travel: 320 });
+  const toggleBV = () => { sim.mode = sim.mode === 'vent' ? 'bag' : 'vent'; sim.res = Math.min(sim.res, sim.mode === 'vent' ? 1.5 : 4); note('Bag/Vent switch to ' + (sim.mode === 'vent' ? 'VENT' : 'BAG')); };
+  press($('bvSwitch'), toggleBV);
+  // Shortcut chips: every control the case needs, one tap away on a small screen. Tapping one also brings the real knob into view.
+  { const qc = $('qc'), chips = [['o2Flow', 'O2', v => v.toFixed(1)], ['airFlow', 'Air', v => v.toFixed(1)], ['n2oFlow', 'N2O', v => v.toFixed(1)], ['apl', 'APL', v => v === 0 ? 'Open' : String(v)], ['mode', '', () => sim.mode === 'vent' ? 'Vent' : 'Bag'], ['vapDial', 'Sevo', v => v === 0 ? 'Off' : v.toFixed(1)]];
+    const reveal = n => { const sc = $('hwscroll'), r = n.getBoundingClientRect(), b = sc.getBoundingClientRect(); sc.scrollTo({ left: Math.max(0, sc.scrollLeft + r.left - b.left - b.width / 2 + r.width / 2), behavior: 'smooth' }); n.classList.remove('flash'); void n.getBoundingClientRect(); n.classList.add('flash'); };
+    const els = chips.map(([key, label, fmt]) => { const b = el('button', 'chip', `<small>${label}</small><b></b>`); b.dataset.k = key; b.onclick = () => { if (key === 'mode') { toggleBV(); reveal($('bvSwitch')); } else { dial.open(CTL[key]); reveal(CTL[key].node); } }; qc.appendChild(b); return [b, key, fmt]; });
+    const QW = { tv: 'TV mL', rr: 'RR', peep: 'PEEP' };
+    setInterval(() => { let want = null; try { want = EMBED ? window.parent.__or.want : null; } catch (e) { /* not embedded */ }
+      els.forEach(([b, key, fmt]) => { const t = fmt(key === 'mode' ? 0 : sim[key]); if (b.lastChild.textContent !== t) b.lastChild.textContent = t; b.classList.toggle('want', want === key); });
+      qkEls.forEach((b, i) => b.classList.toggle('want', QW[want] === QK[i].l)); }, 200); }
   press($('cylValve'), () => { sim.cyl.open = !sim.cyl.open; note(sim.cyl.open ? 'Opened O2 cylinder' : 'Closed O2 cylinder'); });
   press($('o2hose'), () => { sim.pipeO2Connected = !sim.pipeO2Connected; note(sim.pipeO2Connected ? 'Reconnected O2 pipeline hose' : 'Disconnected O2 pipeline hose'); });
   hold($('flushBtn'), () => { sim.flush = true; }, () => { sim.flush = false; });

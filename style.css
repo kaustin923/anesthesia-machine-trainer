@@ -129,3 +129,20 @@ footer{padding:6px 16px 20px;color:#8d98a2;font-size:12px;max-width:1100px;margi
 body.embed header, body.embed #hwtabs, body.embed #trainer, body.embed footer { display: none !important; }
 body.embed { background: #14181c; }
 body.embed #rig { padding-top: 8px; }
+
+/* large control for any knob: opens on tap */
+#dial{position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(520px,calc(100vw - 12px));background:#1b2228;border:1px solid #56626c;border-radius:14px;padding:10px 12px 12px;z-index:50;box-shadow:0 14px 44px rgba(0,0,0,.6);touch-action:manipulation}
+#dial[hidden]{display:none}
+#dial .dh{display:flex;align-items:baseline;gap:10px}#dial .dh b{font-size:17px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#dial output{font:700 26px 'Barlow Semi Condensed',system-ui,sans-serif;color:#7fd3ff;font-variant-numeric:tabular-nums;white-space:nowrap}#dial .dh button{align-self:center;padding:7px 14px}
+#dial .dr{display:flex;align-items:center;gap:10px;margin-top:8px}#dial .dr button{width:58px;height:52px;font-size:30px;line-height:1;padding:0;flex:none;border-radius:10px;user-select:none;-webkit-user-select:none}
+#dial input[type=range]{flex:1;min-width:0;height:44px;accent-color:#4fb3f6}
+#dial .dp{display:flex;gap:6px;margin-top:8px}#dial .dp:empty{display:none}#dial .dp button{flex:1;padding:9px 4px;font-weight:600}
+html,body{touch-action:manipulation}
+#qc{display:none;gap:5px;padding:6px 0 2px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+#qc .chip{flex:1 0 auto;min-width:54px;display:flex;flex-direction:column;align-items:center;gap:0;padding:5px 8px;line-height:1.05;border-radius:9px}
+#qc .chip small{font-size:11px;color:#aab6bf}#qc .chip b{font-size:17px;font-variant-numeric:tabular-nums}
+#qc .chip.want,.qk.want{border-color:#ffc94a;box-shadow:0 0 0 2px rgba(255,201,74,.55);animation:wantpulse 1.3s ease-in-out infinite}
+@keyframes wantpulse{50%{box-shadow:0 0 0 5px rgba(255,201,74,.15)}}
+.knob.flash{animation:knobflash 1.4s ease-out}@keyframes knobflash{0%,60%{filter:drop-shadow(0 0 7px #ffc94a) drop-shadow(0 0 3px #ffc94a)}}
+@media (max-width:900px){#qc{display:flex}body.dial-open #rig{padding-bottom:190px}}
+@media (max-width:900px){#qc{position:sticky;top:0;z-index:20;background:#14181c;margin:0 -2px;padding:6px 2px}}
