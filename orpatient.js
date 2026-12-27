@@ -188,7 +188,7 @@ export function buildPatient(K, P, hooks = {}) {
       case 'jaw': return q.copy(NOSE).add(new THREE.Vector3(0.06, -0.05, -0.05)); case 'crown': return q.set(NOSE.x - 0.2, P + 0.07, 0); case 'pilot': return q.copy(NOSE).add(new THREE.Vector3(0.03, -0.02, 0.045)); case 'tube': return q.copy(NOSE).add(new THREE.Vector3(0.028, 0.05, 0));
       case 'finger': return q.set(R.Wr[0] - 0.031, R.Wr[1] + 0.04, R.Wr[2] + 0.17); case 'band': return q.set(R.Wr[0], R.Wr[1] + 0.04, R.Wr[2] - 0.028); case 'iv': return q.copy(ivSite).add(new THREE.Vector3(0, 0.03, -0.13));
       case 'arm': return q.set((L.S[0] + L.E[0]) / 2, L.E[1] + 0.07, L.S[2] + (L.E[2] - L.S[2]) * 0.76); case 'nerve': return q.set(L.Wr[0] + 0.012, L.Wr[1] + 0.045, L.Wr[2] + 0.09);
-      case 'shoulders': return q.set(-0.74, P + 0.19, 0.0);
+      case 'shoulders': return q.set(-0.74, P + 0.19, 0.0); case 'chin': return q.copy(NOSE).add(new THREE.Vector3(0.085, -0.03, 0.02));
       default: return spots[name] ? q.copy(spots[name]) : q.copy(NOSE); } },
     twitch(n) { tw.t = 0; tw.n = n; },
     setBuild(def) { const bmi = def.wt / ((def.ht / 100) ** 2); B.belly = THREE.MathUtils.clamp(0.72 + (bmi - 18) * 0.036, 0.85, 1.75); B.wide = THREE.MathUtils.clamp(0.9 + (bmi - 20) * 0.012, 0.94, 1.18); buildCloth(); placeOnBody(); stethAt = null; drape.visible = screen.visible = drapeKit.visible; hooks.changed && hooks.changed(); },

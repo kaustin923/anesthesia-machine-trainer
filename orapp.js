@@ -424,8 +424,8 @@ const glot = (() => {
   return { draw };
 })();
 function scopeUI(now) {
-  const L = S && S.laryng, box = $('lscope'), on = !!L && !L.auto && !S.over; if (on !== !box.hidden) { box.hidden = !on; document.body.classList.toggle('scoping', on); if (on) { $('liftHint').hidden = false; } }
-  if (!L || L.auto) return; glot.draw(L, S.pt, now); $('liftFill').style.height = Math.round(L.lift * 100) + '%';
+  const L = S && S.laryng, box = $('lscope'), watch = !!L && L.auto && S.mode === 'demo', on = !!L && (!L.auto || watch) && !S.over; if (on !== !box.hidden) { box.hidden = !on; document.body.classList.toggle('scoping', on); box.classList.toggle('watch', watch); if (on) { $('liftHint').hidden = watch; } }
+  if (!on) return; glot.draw(L, S.pt, now); $('liftFill').style.height = Math.round(L.lift * 100) + '%';
   const seeing = L.view >= 0.72, best = L.lift >= 0.98, msg = $('lsMsg'), guided = S.mode === 'guided'; let m = '';
   if (L.phase === 'in') m = 'Blade in along the tongue…'; else if (L.phase === 'tube') m = 'Tube advancing…'; else if (L.phase === 'out') m = L.res ? 'Tube in. Scope out.' : 'Scope out.';
   else if (S.pt.tof > 1 && L.lift > 0.3) m = '<b>The cords are moving.</b>' + (guided ? '<small>The paralytic has not worked yet. Stop and mask.</small>' : '');

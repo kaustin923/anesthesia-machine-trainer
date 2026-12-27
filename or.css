@@ -189,3 +189,4 @@ body.at-machine .n { grid-row: auto !important; grid-column: auto !important; }
 @media (max-height: 520px) and (orientation: landscape) { #toast, #caption { left: 56px; transform: none; max-width: calc(100vw - 290px); text-align: left; } body.panel-open #toast { left: calc(46vw + 14px); max-width: calc(54vw - 240px); } }
 #machineClose.next, #speed button.next { box-shadow: 0 0 0 2px var(--warn); animation: wantp 1.3s ease-in-out infinite; } @keyframes wantp { 50% { box-shadow: 0 0 0 6px rgba(255, 201, 74, .2); } }
 body.demo #tray { display: none; }
+#lscope.watch #passBtn, #lscope.watch #stopBtn { display: none; } body.demo.scoping #caption { display: none; }

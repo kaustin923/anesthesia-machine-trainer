@@ -390,7 +390,9 @@
     const again = el('button', 'on', 'New machine'); again.onclick = startCheckout; $('ckout').appendChild(again);
     $('ckout').scrollIntoView({ block: 'nearest' });
   }
-  function start() { silenceUntil = 0; wave.paw.fill(0); wave.flow.fill(0); wave.co2.fill(0); if (mode === 'free') startFree(); else if (mode === 'scenario') startScenario(); else startCheckout(); }
+  function modeNote() { let n = $('modenote'); if (!n) { n = el('button', '', ''); n.id = 'modenote'; n.type = 'button'; n.onclick = () => tr.scrollIntoView({ behavior: 'smooth', block: 'start' }); const rig = $('rig'); rig.insertBefore(n, rig.firstChild); }
+    n.hidden = mode === 'free'; n.innerHTML = mode === 'scenario' ? '<b>Fault scenario.</b> The patient is asleep on the ventilator and something is about to go wrong. Keep them safe, find the cause, fix it. <u>Answer below</u>' : '<b>Pre-use checkout.</b> No patient yet. Work down the list. <u>Steps below</u>'; }
+  function start() { modeNote(); silenceUntil = 0; wave.paw.fill(0); wave.flow.fill(0); wave.co2.fill(0); if (mode === 'free') startFree(); else if (mode === 'scenario') startScenario(); else startCheckout(); }
   document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x === b)); mode = b.dataset.mode; start(); });
   $('profile').onchange = e => { profile = PROFILES.find(p => p.id === e.target.value); start(); };
   document.querySelectorAll('#hwtabs button').forEach(b => b.onclick = () => { document.querySelectorAll('#hwtabs button').forEach(x => x.classList.toggle('on', x === b)); document.body.classList.toggle('pane-trainer', b.dataset.pane === 'trainer'); });

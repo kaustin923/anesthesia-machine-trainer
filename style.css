@@ -146,3 +146,6 @@ html,body{touch-action:manipulation}
 .knob.flash{animation:knobflash 1.4s ease-out}@keyframes knobflash{0%,60%{filter:drop-shadow(0 0 7px #ffc94a) drop-shadow(0 0 3px #ffc94a)}}
 @media (max-width:900px){#qc{display:flex}body.dial-open #rig{padding-bottom:190px}}
 @media (max-width:900px){#qc{position:sticky;top:0;z-index:20;background:#14181c;margin:0 -2px;padding:6px 2px}}
+
+#modenote{display:none;width:100%;text-align:left;font:inherit;font-size:14px;line-height:1.3;color:#dfe7ec;background:#1d2a33;border:1px solid #3b4d5a;border-left:3px solid #ffc94a;border-radius:9px;padding:8px 10px;margin:0 0 8px}#modenote u{color:#ffc94a;text-decoration:none;white-space:nowrap}#modenote u::after{content:' \2193'}
+@media (max-width:900px){#modenote:not([hidden]){display:block}}
