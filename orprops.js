@@ -89,7 +89,7 @@ export function buildProps(K, scene, { cart, patient, P, camera, changed }) {
 
   const hf = () => 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(camera.aspect, 1.5));
   function pose(pr, name) {
-    if (name === 'held') { const f = V(0, 0, -1).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion), d = THREE.MathUtils.clamp(pr.len / (0.7 * 2 * Math.tan(hf() / 2)), 0.3, 0.8), c = V(-pr.len * 0.42, 0, 0).applyQuaternion(camera.quaternion.clone().multiply(pr.heldQ));
+    if (name === 'held') { const f = V(0, 0, -1).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion), d = THREE.MathUtils.clamp(Math.max(pr.len / (0.7 * 2 * Math.tan(hf() / 2)), (pr === scope ? 0.24 : 0.12) / (0.5 * 2 * Math.tan(camera.fov * Math.PI / 360))), 0.3, 0.8), c = V(-pr.len * 0.42, 0, 0).applyQuaternion(camera.quaternion.clone().multiply(pr.heldQ));
       return { p: camera.position.clone().addScaledVector(f, d).addScaledVector(up, 0.01).add(pr === scope ? V(0, 0.05, 0).applyQuaternion(camera.quaternion) : c), q: camera.quaternion.clone().multiply(pr.heldQ) }; }
     if (name === 'mouth') return pr === scope ? mouthPose() : { p: overMouth.p, q: overMouth.q };
     return pr.poses[name] || pr.poses.home;

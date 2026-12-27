@@ -17,7 +17,7 @@
 <body>
 <header class="bar"><div class="wrap">
   <a class="logo" href="./"><svg viewBox="0 0 34 20" fill="none" stroke="#45e08a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M1 12h7l2-3 2 3h2l2-10 3 16 2-6h3l2-2 2 2h3"/></svg>OR Sim</a>
-  <nav><a href="#case">The case</a><a href="#wrong">When it goes wrong</a><a href="#score">Grading</a><a href="#pricing">Pricing</a><a href="#programs">For programs</a></nav>
+  <nav><a href="#case">The case</a><a href="#drills">Drills</a><a href="#wrong">When it goes wrong</a><a href="#score">Grading</a><a href="#pricing">Pricing</a><a href="#programs">For programs</a></nav>
   <div class="side"><button class="ghost hide-s" id="navSign">Sign in</button><a class="btn primary" href="sim.html">Start a case</a></div>
 </div></header>
 
@@ -25,9 +25,9 @@
 <div class="hero"><div class="wrap">
   <div class="eyebrow"><i></i>Free beta · for nurse anesthesia students</div>
   <h1>The operating room, in a browser tab. You run the anesthetic.</h1>
-  <p class="lead">Read the chart, work out your doses, preoxygenate, induce, mask, intubate and set the ventilator on a patient whose vitals respond to everything you do. Then get a step-by-step grade and a list of what to fix.</p>
-  <div class="cta"><a class="btn primary big" href="sim.html">Start a case</a><a class="btn big" href="sim.html?mode=demo">Watch the 4-minute demo</a><small>No install, no headset, no account needed to try it. Works on a laptop, tablet or phone.</small></div>
-  <a class="shot" href="sim.html" aria-label="Open the simulator"><img src="img/room.jpg" width="1280" height="799" alt="The simulated operating room: patient on the table, anesthesia machine, drug cart, airway cart and a live patient monitor."></a>
+  <p class="lead">Test your equipment, work out your doses, put the monitors on, induce, mask, lift the laryngoscope and pass the tube on a patient whose vitals respond to everything you do. Then get a step-by-step grade and a list of what to fix.</p>
+  <div class="cta"><a class="btn primary big" href="sim.html">Start a case</a><a class="btn big" href="sim.html?mode=demo">Watch the demo</a><small>No install, no headset, no account needed to try it. Works on a laptop, tablet or phone.</small></div>
+  <a class="shot" href="sim.html" aria-label="Open the simulator"><img src="img/room.jpg" width="1280" height="800" alt="The simulated operating room: patient on the table, anesthesia machine, drug cart, airway cart and a live patient monitor."></a>
   <div class="facts">
     <div><b>3</b><span>patients: healthy adult, frail elder, obese with sleep apnea</span></div>
     <div><b>3</b><span>airway emergencies that can strike after induction</span></div>
@@ -38,22 +38,47 @@
 
 <section id="case"><div class="wrap">
   <h2>One case, start to finish</h2>
-  <p class="sub">Five stations in one room. You move between them the way you would on the day: chart, patient, drug cart, airway cart, machine.</p>
+  <p class="sub">You do each step with your hands, in the order you would on the day. Nothing is a checkbox.</p>
+
+  <div class="step"><div class="txt"><div class="num">Airway cart</div><h3>Pick it up and test it</h3>
+    <p>Snap the laryngoscope open and look at the light. Occlude the suction and watch the gauge. Inflate the tube cuff, check it holds, load the stylet.</p>
+    <ul><li>Sometimes the bulb is dim, and you have to notice</li><li>You choose the tube size from the chart</li><li>Skip the check and you find out at the worst moment</li></ul></div>
+    <div class="shot"><img loading="lazy" src="img/airway.jpg" width="1040" height="650" alt="The airway cart with the laryngoscope held up, blade open and light on."></div></div>
 
   <div class="step"><div class="txt"><div class="num">Chart and drug cart</div><h3>Work out the doses yourself</h3>
-    <p>The chart gives you weight, height, allergies, history and the airway exam. You type the dose you calculated; the syringe volume comes from the concentration on the label.</p>
+    <p>The chart gives you weight, height, allergies, history and the airway exam. You type the dose you calculated, and the syringe shows the volume.</p>
     <ul><li>Ideal body weight and tidal volume are yours to calculate</li><li>Nothing stops a tenfold error except you</li><li>Vasopressors and rescue drugs are in the emergency drawer</li></ul></div>
-    <div class="shot"><img loading="lazy" src="img/drugs.jpg" width="1280" height="799" alt="The drug cart with labelled syringes and a dose entry panel."></div></div>
+    <div class="shot"><img loading="lazy" src="img/drugs.jpg" width="1040" height="650" alt="The drug cart with labelled syringes and a dose typed in for propofol."></div></div>
 
   <div class="step"><div class="txt"><div class="num">Patient</div><h3>Hands on the patient</h3>
-    <p>Identify, position, apply monitors, hold the mask, squeeze the bag, check the twitches, pass the tube, confirm it. The monitor above the bed shows what each step did.</p>
-    <ul><li>Preoxygenation that actually changes how long you have</li><li>Mask ventilation you have to prove before the paralytic</li><li>Capnography, chest rise and breath sounds to confirm the tube</li></ul></div>
-    <div class="shot"><img loading="lazy" src="img/patient.jpg" width="1280" height="799" alt="Close view of the intubated patient with the induction checklist."></div></div>
+    <p>Tap the finger for the probe, the chest for the leads, the arm for the cuff. Each number on the monitor wakes up as its sensor goes on. Ask his name, look in his mouth, hold the mask, squeeze the bag.</p>
+    <ul><li>Preoxygenation changes how long you have</li><li>You prove you can mask ventilate before the paralytic</li><li>Check the twitches before you reach for the scope</li></ul></div>
+    <div class="shot"><img loading="lazy" src="img/patient.jpg" width="1280" height="800" alt="The patient on the table with markers on the arm, chest and face, and the monitor showing the first readings."></div></div>
+
+  <div class="step"><div class="txt"><div class="num">Intubation</div><h3>Lift until you see the cords</h3>
+    <p>The blade goes in and you lift. Too little and all you see is tongue. When the cords open up, pass the tube, inflate the cuff, then listen to both lungs and the stomach while you squeeze the bag.</p>
+    <ul><li>The saturation keeps falling while you look</li><li>You can stop, mask and try again</li><li>A tube in the wrong place sounds wrong and shows no CO2</li></ul></div>
+    <div class="shot"><img loading="lazy" src="img/scope.jpg" width="1040" height="650" alt="Laryngoscopy: the blade in the mouth and a view of the vocal cords with a button to pass the tube."></div></div>
 
   <div class="step"><div class="txt"><div class="num">Anesthesia machine</div><h3>A working machine, not a diagram</h3>
-    <p>Flowmeters, the bag and APL valve, the bag/vent switch, the vaporizer and a ventilator you set with a wheel. Pressure, flow and CO2 waveforms are drawn from the same model that drives the patient.</p>
+    <p>Flowmeters, the bag and APL valve, the bag/vent switch, the vaporizer and a ventilator you set yourself. Pressure, flow and CO2 waveforms are drawn from the same model that drives the patient.</p>
     <ul><li>Two generic designs: gas-driven bellows and electric piston</li><li>A machine-only trainer for checkout and fault drills</li><li>No manufacturer layouts or logos; controls are generic</li></ul></div>
     <div class="shot"><img loading="lazy" src="img/machine.jpg" width="1280" height="799" alt="The simulated anesthesia machine display with waveforms, flowmeters and vaporizer."></div></div>
+</div></section>
+
+<section id="drills"><div class="wrap">
+  <h2>Short on time? Practice one part</h2>
+  <p class="sub">Each drill drops you in at that point with everything before it already done, and grades only that part.</p>
+  <div class="grid g4">
+    <a class="tile" href="sim.html?drill=setup"><span class="tag">Drill</span><h3>Set up the room</h3><p>Suction, laryngoscope, tube.</p></a>
+    <a class="tile" href="sim.html?drill=preop"><span class="tag">Drill</span><h3>Pre-op check</h3><p>ID, allergies, airway exam, monitors.</p></a>
+    <a class="tile" href="sim.html?drill=induce"><span class="tag">Drill</span><h3>Induction</h3><p>Oxygen, doses, mask ventilation.</p></a>
+    <a class="tile" href="sim.html?drill=tube"><span class="tag">Drill</span><h3>Intubation</h3><p>Scope, tube, listen, tape.</p></a>
+    <a class="tile" href="sim.html?drill=vent"><span class="tag">Drill</span><h3>Ventilator</h3><p>Settings, vapor, fresh gas.</p></a>
+    <a class="tile" href="sim.html?drill=spasm"><span class="tag">Emergency</span><h3>Laryngospasm</h3><p>The cords close after induction.</p></a>
+    <a class="tile" href="sim.html?drill=cantvent"><span class="tag">Emergency</span><h3>Cannot ventilate</h3><p>The bag will not move air.</p></a>
+    <a class="tile" href="sim.html?drill=eso"><span class="tag">Emergency</span><h3>Wrong-place tube</h3><p>Find out by listening.</p></a>
+  </div>
 </div></section>
 
 <section id="wrong"><div class="wrap">
@@ -70,7 +95,7 @@
 <section id="score"><div class="wrap">
   <div class="step" style="margin-top:0"><div class="txt"><div class="num">Debrief</div><h2>Graded like a checkoff</h2>
     <p>Every case ends with a pass or fail, a letter grade, and a score sheet that shows each step, what it was worth and what you got.</p>
-    <ul><li>Critical misses fail the case regardless of the total</li><li>“What to do differently”, worst first</li><li>A timeline of every action with the clock</li><li>Guided mode shows the next step and why; exam mode shows nothing</li></ul>
+    <ul><li>Critical misses fail the case regardless of the total</li><li>“What to do differently”, worst first</li><li>A timeline of every action with the clock</li><li>Guided mode shows one next step at a time; exam mode shows nothing</li></ul>
     <div class="cta" style="margin-top:18px"><button class="primary" data-acct="signup">Create a free account</button><a class="btn" href="progress.html">See the progress page</a></div>
     <p style="color:var(--mut);font-size:15px;margin-top:10px">With an account every graded case is saved, and the progress page shows your best score per scenario and the steps you miss most.</p></div>
     <div class="shot"><img loading="lazy" src="img/debrief.jpg" width="1280" height="799" alt="The debrief: grade A, pass 94 percent, with a score sheet of graded steps."></div></div>
