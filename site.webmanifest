@@ -1,8 +1,8 @@
 {
   "name": "OR Sim",
   "short_name": "OR Sim",
-  "description": "A 3D operating room where you are the anesthesia provider.",
-  "start_url": "sim.html",
+  "description": "Practice on hospital equipment in your browser: operating room, ventilator, infusion pump, defibrillator.",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

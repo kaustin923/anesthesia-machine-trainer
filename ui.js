@@ -12,11 +12,11 @@
 
   const PROFILES = [
     { id: 'bellows', name: 'Type A · gas-driven bellows ventilator', drive: 'bellows',
-      // Alarm wording and priorities as listed in the GE Aisys CS2 User's Reference Manual (software 10.X), section 7.
-      alarms: { apnea: ['Apnea', 'med'], pawhi: ['Ppeak high', 'high'], pawlo: ['Ppeak low. Leak?', 'med'], sust: ['PEEP high. Blockage?', 'high'], tve: ['TV not achieved', 'low'], mv: ['MVexp low', 'med'], fio2: ['FiO2 low', 'high'], etco2hi: ['EtCO2 high', 'high'], etco2lo: ['EtCO2 low', 'med'], fico2: ['FiCO2 high. Absorbent OK?', 'high'], o2supply: ['O2 supply pressure low', 'high'], drive: ['Ventilator has no drive gas', 'high'], bellows: ['Unable to drive bellows', 'low'] } },
+      // Generic alarm wording, written for this trainer. Type A uses sentence case with a prompt.
+      alarms: { apnea: ['No breath detected', 'med'], pawhi: ['Airway pressure high', 'high'], pawlo: ['Airway pressure low. Leak?', 'med'], sust: ['Pressure staying high. Blockage?', 'high'], tve: ['Tidal volume not reached', 'low'], mv: ['Minute volume low', 'med'], fio2: ['Inspired O2 low', 'high'], etco2hi: ['End-tidal CO2 high', 'high'], etco2lo: ['End-tidal CO2 low', 'med'], fico2: ['Inspired CO2 high. Absorbent?', 'high'], o2supply: ['O2 supply pressure low', 'high'], drive: ['No drive gas to ventilator', 'high'], bellows: ['Bellows not filling', 'low'] } },
     { id: 'piston', name: 'Type B · electric piston ventilator', drive: 'piston',
-      // Alarm wording and classes as listed in the Draeger Apollo Instructions for Use (software 4.5n), alarm table.
-      alarms: { apnea: ['APNEA', 'high'], pawhi: ['HIGH AIRWAY PRESSURE', 'high'], pawlo: ['APNEA PRESSURE', 'med'], sust: ['CONTINUOUS PRESSURE', 'high'], tve: ['VT NOT ACHIEVED', 'med'], mv: ['MINUTE VOL. LOW', 'med'], fio2: ['INSP. O2 LOW', 'high'], etco2hi: ['ET CO2 HIGH', 'med'], etco2lo: ['ET CO2 LOW', 'med'], fico2: ['INSP CO2 HIGH', 'med'], o2supply: ['NO O2 SUPPLY', 'high'], pipe: ['O2 PIPELINE FAIL', 'med'], fglow: ['FG LOW OR LEAK', 'med'], mac: ['MAC LOW?', 'low'], spo2: ['SPO2 LOW', 'high'] } },
+      // Generic alarm wording, written for this trainer. Type B uses capitals.
+      alarms: { apnea: ['NO BREATH', 'high'], pawhi: ['AIRWAY PRESSURE HIGH', 'high'], pawlo: ['AIRWAY PRESSURE LOW', 'med'], sust: ['PRESSURE NOT RELEASING', 'high'], tve: ['TIDAL VOLUME LOW', 'med'], mv: ['MINUTE VOLUME LOW', 'med'], fio2: ['INSPIRED O2 LOW', 'high'], etco2hi: ['ETCO2 HIGH', 'med'], etco2lo: ['ETCO2 LOW', 'med'], fico2: ['INSPIRED CO2 HIGH', 'med'], o2supply: ['O2 SUPPLY LOST', 'high'], pipe: ['O2 PIPELINE LOST', 'med'], fglow: ['FRESH GAS LOW OR LEAK', 'med'], mac: ['AGENT LEVEL LOW?', 'low'], spo2: ['SPO2 LOW', 'high'] } },
   ];
   let profile = PROFILES[0];
   PROFILES.forEach(p => $('profile').appendChild(new Option(p.name, p.id)));

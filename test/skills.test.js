@@ -223,7 +223,7 @@ const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) * 
   const fnBody = (name, next) => srcJs.slice(srcJs.indexOf('function ' + name + '('), srcJs.indexOf('function ' + next + '('));
   const h16 = s => require('crypto').createHash('sha256').update(s).digest('hex').slice(0, 16);
   const strip = it => { const c = Object.assign({}, it); delete c.def; return c; };   // the pattern table itself is compared by its captions below
-  check('five tracks: the four old ones first and untouched, then the operating room nurse', trackIds.join() === oldTracks.concat('periop').join() && h16(JSON.stringify([D.TRACKS.slice(0, 4), D.DRILLS.slice(0, 3)])) === '2ac4e7ffbc3e2596', trackIds.join());
+  check('five tracks: the four old ones first and untouched, then the operating room nurse', trackIds.join() === oldTracks.concat('periop').join() && h16(JSON.stringify([D.TRACKS.slice(0, 4), D.DRILLS.slice(0, 3)])) === '828b48b9dfe0e8a2', trackIds.join());
   check('the four old tracks list the same three drills as before', oldTracks.every(t => D.drillsFor(t).map(d => d.id).join() === 'dose,capno,monitor'));
   check('operating room nurse lists the time-out, the count and the monitor, and nothing else', D.drillsFor('periop').map(d => d.id).join() === 'timeout,count,monitor' && D.DOSE_FAMILIES.periop === undefined);
   check('every listed drill deals a full round of items for its track', trackIds.every(t => D.drillsFor(t).every(d => { const a = D.genRound(d.id, t, 11); return a.length === D.ROUND && a.every(i => i.track === t && (i.kind === d.id)); })));

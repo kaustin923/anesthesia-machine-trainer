@@ -5,6 +5,8 @@ const { Sim } = window.AnesEngine;
 const { Patient, DRUGS } = window.PatientModel;
 const { FAULTS, ACTIONS } = window.Content;
 const $ = id => document.getElementById(id);
+// While the start window is open, the controls behind it are out of the tab order and unclickable.
+const behindStart = on => { for (const id of ['top', 'dock', 'hud']) { const el = document.getElementById(id); if (el) el.inert = !!on; } };
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const fmtT = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -73,7 +75,7 @@ function newCase(def, mode, opts) {
   if (COMPS[cid]) S.comp = { id: cid, t0: null, active: false, endAt: null };
   $('caseName').textContent = `${def.name} · ${def.age} ${def.sex} · ${def.wt} kg`;
   document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', b.dataset.s === '1'));
-  $('busy').hidden = true; sfx.suction(false); $('toast').innerHTML = ''; $('debrief').hidden = true; $('start').hidden = true; $('caption').hidden = true; $('bubble').hidden = true; $('lscope').hidden = true; document.body.classList.remove('scoping'); document.body.classList.toggle('demo', mode === 'demo'); closeMore(); closePanel(); closeMachine();
+  $('busy').hidden = true; sfx.suction(false); $('toast').innerHTML = ''; $('debrief').hidden = true; $('start').hidden = true; behindStart(false); $('caption').hidden = true; $('bubble').hidden = true; $('lscope').hidden = true; document.body.classList.remove('scoping'); document.body.classList.toggle('demo', mode === 'demo'); closeMore(); closePanel(); closeMachine();
   ui = { tubeK: 0, pose: {} }; hud.reset(); if (room) { room.props.reset(); room.flyTo(null); room.setPatient && room.setPatient(def); }
   say(`${def.name} is on the table, awake, IV running.` + (noMask && opts.comp !== 'random' ? ' Rapid sequence: no mask-ventilation complication this time.' : ''));
   if (mode === 'demo') runDemo();
@@ -813,10 +815,10 @@ function finish() {
   const r = score(), e = S.ev, pt = S.pt, key = S.drill ? 'orsim-drill-' + S.drill.id : 'orsim-best-' + S.def.id; if (S.mode !== 'demo') { try { const b = +localStorage.getItem(key) || 0; if (r.pct > b) localStorage.setItem(key, r.pct); } catch (x) { /* storage unavailable */ } }
   const lost = r.items.filter(i => i.got < i.pts || i.got < 0).sort((a, b) => (b.crit - a.crit) || ((b.pts - b.got) - (a.pts - a.got)));
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  $('debriefCard').innerHTML = `<p class="printonly">OR Sim debrief · ${new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} · Name: ______________________</p><div class="grade ${r.pass ? 'pass' : 'fail'}"><div class="g">${r.letter}</div><div><h2>${r.pass ? 'Pass' : 'Not yet'} · ${r.pct}%</h2><p>${S.def.name}, ${S.def.proc.toLowerCase()}${S.drill ? ' · drill: ' + S.drill.name.toLowerCase() : S.mode === 'demo' ? ' · demonstration run' : S.mode === 'exam' ? ' · exam mode' : ' · guided mode'}</p><p>${r.crits.length ? 'Critical steps missed: ' + r.crits.map(c => c.label.toLowerCase()).join('; ') + '.' : r.pass ? 'No critical steps missed.' : 'No critical steps missed, but 80% is the pass mark.'}</p></div></div>
+  $('debriefCard').innerHTML = `<p class="printonly">OR Sim debrief · ${new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} · Name: ______________________</p><div class="grade ${r.pass ? 'pass' : 'fail'}"><div class="g">${r.letter}</div><div><h2>${r.pass ? 'Pass' : 'Not yet'} · ${r.pct}%</h2><p>${S.def.name}, ${S.def.proc.toLowerCase()}${S.drill ? ' · drill: ' + S.drill.name.toLowerCase() : S.mode === 'demo' ? ' · demonstration run' : S.mode === 'exam' ? ' · test mode' : ' · guided mode'}</p><p>${r.crits.length ? 'Critical steps missed: ' + r.crits.map(c => c.label.toLowerCase()).join('; ') + '.' : r.pass ? 'No critical steps missed.' : 'No critical steps missed, but 80% is the pass mark.'}</p></div></div>
   <div class="stats">${stat(Math.round(S.minSpo2) + '%', 'lowest SpO2')}${stat(Math.round(pt.minMap), 'lowest mean pressure')}${S.wake ? stat(S.wake.snap ? Math.round(S.wake.snap.ratio * 100) + '%' : '--', 'twitch ratio at tube out') + stat(fmtT(sim.t - S.wake.t0), S.drill ? 'drill time' : 'wake-up time') : stat(e.intub != null && e.d_propofol != null ? fmtT(e.intub - e.d_propofol) : '--', 'propofol to tube') + stat(fmtT(sim.t), 'case time')}</div>
   ${S.comp && S.comp.t0 != null ? `<h3>The complication: ${COMPS[S.comp.id].name.toLowerCase().replace('after induction', S.comp.wake ? 'at extubation' : 'after induction')}</h3><p>${COMPS[S.comp.id].what} ${COMPS[S.comp.id].teach}</p>` : ''}
-  ${lost.length ? '<h3>What to do differently</h3><ol class="improve">' + lost.slice(0, 6).map(i => { const d = !S.drill && S.mode !== 'demo' && (DRILLS.find(x => !x.comp && (x.link || x.keep).test(i.label)) || DRILLS.find(x => x.comp && S.comp && x.comp === S.comp.id && x.keep.test(i.label))); return `<li class="${i.crit ? 'crit' : ''}"><b>${i.label}.</b> ${i.note}${d ? ` <button class="mini" data-drill="${d.id}">Practice ${d.name.toLowerCase()}</button>` : ''}</li>`; }).join('') + '</ol>' : '<h3>Clean run</h3><p>Nothing to fix. Try exam mode, a harder patient, a complication or a machine fault.</p>'}
+  ${lost.length ? '<h3>What to do differently</h3><ol class="improve">' + lost.slice(0, 6).map(i => { const d = !S.drill && S.mode !== 'demo' && (DRILLS.find(x => !x.comp && (x.link || x.keep).test(i.label)) || DRILLS.find(x => x.comp && S.comp && x.comp === S.comp.id && x.keep.test(i.label))); return `<li class="${i.crit ? 'crit' : ''}"><b>${i.label}.</b> ${i.note}${d ? ` <button class="mini" data-drill="${d.id}">Practice ${d.name.toLowerCase()}</button>` : ''}</li>`; }).join('') + '</ol>' : '<h3>Clean run</h3><p>Nothing to fix. Try Test mode, a harder patient, a complication or a machine fault.</p>'}
   <h3>Score sheet</h3><table class="sc">${r.items.map(i => `<tr class="${i.got >= i.pts && i.pts > 0 ? 'ok' : i.got > 0 ? 'part' : 'miss'}"><td>${i.got >= i.pts && i.pts > 0 ? '✓' : i.got > 0 ? '◐' : '✗'}</td><td>${i.label}${i.note ? '<small>' + i.note + '</small>' : ''}</td><td>${r1(i.got)} / ${i.pts}</td></tr>`).join('')}</table>
   <h3>Timeline</h3><div class="tl">${S.log.map(l => `<div class="${l.cls || ''}">${fmtT(l.t)} · ${l.text}</div>`).join('')}</div>
   <div id="savedNote" class="saved"></div>
@@ -874,7 +876,7 @@ function startDrill(id) {
 
 // ---------------------------------------------------------------- start screen
 function showStart() {
-  $('busy').hidden = true; sfx.suction(false); $('debrief').hidden = true; $('start').hidden = false; $('menu').hidden = true; const w = $('ptPick'); w.innerHTML = '';
+  $('busy').hidden = true; sfx.suction(false); $('debrief').hidden = true; $('start').hidden = false; behindStart(true); $('menu').hidden = true; const w = $('ptPick'); w.innerHTML = '';
   const best = k => { try { return +localStorage.getItem(k) || 0; } catch (x) { return 0; } };
   PATIENTS.forEach(p => { const b0 = best('orsim-best-' + p.id), b = el('button', p === pick.pt ? 'on' : '', `<b>${p.name}</b><span>${p.age} ${p.sex}, ${p.wt} kg. ${p.blurb}${b0 ? ' Best: ' + b0 + '%.' : ''}</span>`); b.onclick = () => { pick.pt = p; showStart(); }; w.appendChild(b); });
   if (!room) { w.innerHTML = '<p class="boot fail">This browser cannot draw the 3D room (WebGL is off or not supported). Try a current Chrome, Safari or Edge.</p>'; document.body.classList.add('no3d'); }
@@ -916,7 +918,7 @@ try {
 const TOUR = [
   [null, 'You are the anesthesia provider', 'Get this patient safely asleep, secure the airway, and keep them stable until incision. Drag to look around the room.'],
   ['#dock', 'Five places to work', 'Chart, patient, drugs, airway cart, machine. Tap one here, or tap the thing itself in the room.'],
-  ['#hint', 'Your next step', 'The yellow bar always says what to do next. Tap it to go there. Exam mode hides it.'],
+  ['#hint', 'Your next step', 'The yellow bar always says what to do next. Tap it to go there. Test mode hides it.'],
   ['lab:airway', 'Check your equipment', 'Pick up each item and test it: thumb over the suction, snap the blade open, inflate the cuff.'],
   ['lab:patient', 'Hands on the patient', 'Tap the dots: ID band, finger probe, leads, cuff, mask, eyes. Later you lift the laryngoscope yourself and listen to the chest.'],
   ['lab:drugs', 'Drugs', 'Type the dose you calculated and push. Nothing stops a wrong dose.'],

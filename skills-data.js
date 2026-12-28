@@ -23,7 +23,7 @@ export const clean = x => Math.abs(x * 100 - Math.round(x * 100)) < 1e-6 && (x <
 export const fmt = x => (Math.round(x * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 export const TRACKS = [
-  { id: 'anesthesia', name: 'Anesthesia', who: 'Nurse anesthesia, anesthesia assistant' },
+  { id: 'anesthesia', name: 'Anesthesia', who: 'Nurse anesthesia, anesthesiologist assistant' },
   { id: 'emergency', name: 'Emergency', who: 'Paramedic, EMT' },
   { id: 'nursing', name: 'Nursing', who: 'Nursing student' },
   { id: 'respiratory', name: 'Respiratory', who: 'Respiratory therapy' },

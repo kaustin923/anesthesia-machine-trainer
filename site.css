@@ -95,3 +95,11 @@ a.tile { color: inherit; text-decoration: none; display: block; transition: bord
 
 .tile .pic { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,.08); }
 @media (max-width: 560px) { #tracks .grid { grid-template-columns: 1fr; } #tracks .tile .pic { aspect-ratio: 16 / 9; } }
+.facts, .g4, .g3, .g2 { min-width: 0; } .tile, .panel { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .facts, .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g3, .g2, .cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 359px) { .g4 { grid-template-columns: minmax(0, 1fr); } }
+a:focus-visible, button:focus-visible, .btn:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #7fd3ff; outline-offset: 2px; }
+footer a, footer button { display: inline-block; padding: 8px 0; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } a.tile, a.tile:hover { transition: none; transform: none; } }
+.hero { padding-bottom: 0; } .hero p.lead { margin-bottom: 12px; } .hero .note { color: var(--mut); font-size: 15px; margin: 0; } .hero .note a { color: var(--acc); }
+#tracks { padding-top: 34px; scroll-margin-top: 70px; } #tracks h2 { font-size: 22px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--mut); font-weight: 600; margin-bottom: 14px; } #tracks .facts { margin-top: 26px; }

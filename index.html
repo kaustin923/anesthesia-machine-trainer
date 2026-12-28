@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="img/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="img/icon-180.png"><link rel="manifest" href="site.webmanifest"><meta name="theme-color" content="#0b1014">
-<title>OR Sim · anesthesia induction simulator in your browser</title>
-<meta name="description" content="A 3D operating room in a browser tab. Read the chart, calculate doses, induce, mask, intubate and set the ventilator on a patient whose vitals respond, then get a step-by-step grade. Free beta for nurse anesthesia students.">
-<meta property="og:title" content="OR Sim · run the whole induction in your browser">
-<meta property="og:description" content="A 3D operating room where you are the anesthesia provider. Doses, airway, machine, emergencies, and a graded debrief. Free beta.">
+<title>OR Sim · practice on hospital equipment in your browser</title>
+<meta name="description" content="Free practice on equipment that looks like the real thing: operating room, ventilator, infusion pump, defibrillator. For anesthesia, nursing, respiratory and EMS students.">
+<meta property="og:title" content="OR Sim · practice on hospital equipment in your browser">
+<meta property="og:description" content="An operating room, a ventilator, an infusion pump and a defibrillator. The patient reacts to what you do, and you get a grade. Free beta.">
 <meta property="og:image" content="https://kaustin923.github.io/anesthesia-machine-trainer/img/room.jpg">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
@@ -18,47 +18,45 @@
 <body>
 <header class="bar"><div class="wrap">
   <a class="logo" href="./"><svg viewBox="0 0 34 20" fill="none" stroke="#45e08a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M1 12h7l2-3 2 3h2l2-10 3 16 2-6h3l2-2 2 2h3"/></svg>OR Sim</a>
-  <nav><a href="#tracks">Tracks</a><a href="#case">The case</a><a href="#drills">Drills</a><a href="#wrong">When it goes wrong</a><a href="#score">Grading</a><a href="#pricing">Pricing</a><a href="#programs">For programs</a></nav>
-  <div class="side"><button class="ghost hide-s" id="navSign">Sign in</button><a class="btn primary" href="sim.html">Start a case</a></div>
+  <nav><a href="#tracks">Tracks</a><a href="#case">The operating room</a><a href="#drills">Drills</a><a href="#score">Grading</a><a href="#programs">For programs</a><a href="progress.html">Your progress</a></nav>
+  <div class="side"><button class="ghost" id="navSign">Sign in</button><a class="btn primary" href="#tracks">Start</a></div>
 </div></header>
 
 <main>
 <div class="hero"><div class="wrap">
-  <div class="eyebrow"><i></i>Free beta · anesthesia, respiratory, nursing and EMS students</div>
-  <h1>The operating room, in a browser tab. You run the anesthetic.</h1>
-  <p class="lead">Test your equipment, work out your doses, put the monitors on, induce, mask, lift the laryngoscope and pass the tube on a patient whose vitals respond to everything you do. Then get a step-by-step grade and a list of what to fix.</p>
-  <div class="cta"><a class="btn primary big" href="sim.html">Start a case</a><a class="btn big" href="sim.html?mode=demo">Watch the demo</a><small>No install, no headset, no account needed to try it. Works on a laptop, tablet or phone.</small></div>
-  <a class="shot" href="sim.html" aria-label="Open the simulator"><img src="img/room.jpg" width="1280" height="800" alt="The simulated operating room: patient on the table, anesthesia machine, drug cart, airway cart and a live patient monitor."></a>
-  <div class="facts">
-    <div><b>4</b><span>patients: healthy adult, frail elder, obese with sleep apnea, full stomach</span></div>
-    <div><b>3</b><span>airway emergencies that can strike after induction</span></div>
-    <div><b>11</b><span>anesthesia machine faults to find and fix</span></div>
-    <div><b>20+</b><span>graded steps in every debrief</span></div>
-  </div>
+  <div class="eyebrow"><i></i>Free beta · anesthesia, nursing, respiratory and EMS students</div>
+  <h1>Hospital equipment you can practice on, in a browser tab.</h1>
+  <p class="lead">An operating room, a ventilator, an infusion pump and a defibrillator. The patient reacts to everything you do. You get a grade and a list of what to fix.</p>
+  <p class="note">No install, no headset, no account needed. Works on a phone, tablet or laptop. <a href="sim.html?mode=demo">Watch a case first</a>.</p>
 </div></div>
 
 <section id="tracks"><div class="wrap">
   <h2>Pick your track</h2>
-  <p class="sub">The same idea in each one: equipment that looks like the real thing, a patient that responds, a grade at the end.</p>
   <div class="grid g3">
-    <div class="tile"><img class="pic" loading="lazy" src="img/room.jpg" width="1040" height="650" alt="The 3D operating room with the patient on the table.">
-      <span class="tag calm">Nurse anesthesia · AA</span><h3>The operating room</h3><p>Induce, intubate, run the machine, wake the patient. Four patients, three airway emergencies.</p><a class="btn primary" href="sim.html">Start a case</a></div>
+    <div class="tile"><img class="pic" fetchpriority="high" src="img/room.jpg" width="1040" height="650" alt="The 3D operating room with the patient on the table.">
+      <span class="tag calm">Nurse anesthesia · anesthesiologist assistant</span><h3>The operating room</h3><p>Induce, intubate, run the machine, wake the patient. Four patients, three airway emergencies.</p><a class="btn primary" href="sim.html">Start a case</a></div>
     <div class="tile"><img class="pic" loading="lazy" src="img/vent.jpg" width="1040" height="650" alt="Vent Lab: a ventilator screen with pressure, flow and volume traces and a low blood pressure alarm.">
       <span class="tag calm">Respiratory therapy · ICU</span><h3>Vent Lab</h3><p>Eight ICU beds. Set the ventilator for the patient, read the waveforms, answer the alarms.</p><a class="btn primary" href="ventlab.html">Open Vent Lab</a></div>
     <div class="tile"><img class="pic" loading="lazy" src="img/scope.jpg" width="1040" height="650" alt="The view down the laryngoscope at the vocal cords.">
-      <span class="tag calm">Paramedic · emergency</span><h3>Airway under pressure</h3><p>Rapid sequence on a full stomach, a tube in the wrong place, a patient you cannot bag.</p><a class="btn primary" href="sim.html?pt=carter">Rapid sequence</a> <a class="btn" href="skills.html?track=emergency">Quick drills</a></div>
+      <span class="tag calm">Emergency airway</span><h3>Airway under pressure</h3><p>In the operating room: rapid sequence on a full stomach, a tube in the wrong place, a patient you cannot bag.</p><a class="btn primary" href="sim.html?pt=carter">Rapid sequence</a> <a class="btn" href="skills.html?track=emergency">Quick drills</a></div>
     <div class="tile"><img class="pic" loading="lazy" src="img/pump.jpg" width="1040" height="650" alt="Pump Lab: an infusion pump with its bag, tubing and the order for a heparin drip.">
       <span class="tag calm">Nursing students</span><h3>Pump Lab</h3><p>Eight beds on an infusion pump. Prime the line, program the rate, run a piggyback, answer the alarm.</p><a class="btn primary" href="pumplab.html">Open Pump Lab</a></div>
     <div class="tile"><img class="pic" loading="lazy" src="img/code.jpg" width="1040" height="650" alt="Code Lab: a monitor-defibrillator showing a rhythm, with the patient and the code team's actions beside it.">
       <span class="tag calm">Nursing · paramedic · resident</span><h3>Code Lab</h3><p>Eight cases on a monitor-defibrillator. Read the rhythm, shock or do not, pace, cardiovert, run the code.</p><a class="btn primary" href="codelab.html">Open Code Lab</a></div>
     <div class="tile"><img class="pic" loading="lazy" src="img/skills.jpg" width="1040" height="650" alt="A Skill Checks question: a patient monitor showing an irregular rhythm with four answers.">
-      <span class="tag calm">Every track</span><h3>Skill Checks</h3><p>Ten-question drills: dose math from the label, reading the monitor, reading a CO2 trace. For operating room nurses: the time-out and the closing count.</p><a class="btn primary" href="skills.html?track=nursing">Open Skill Checks</a> <a class="btn" href="skills.html?track=periop">OR nurse drills</a></div>
+      <span class="tag calm">Every track</span><h3>Skill Checks</h3><p>Ten-question drills: dose math from the label, reading the monitor, reading a CO2 trace. For operating room nurses: the time-out and the closing count.</p><a class="btn primary" href="skills.html">Open Skill Checks</a> <a class="btn" href="skills.html?track=periop">OR nurse drills</a></div>
+  </div>
+  <div class="facts">
+    <div><b>4</b><span>patients in the operating room, and 3 airway emergencies</span></div>
+    <div><b>8</b><span>ICU beds on the ventilator</span></div>
+    <div><b>8</b><span>beds on the infusion pump</span></div>
+    <div><b>8</b><span>cases on the defibrillator</span></div>
   </div>
   <p class="sub" style="margin-top:18px">Anesthesia technologist or biomed? The <a href="machine.html">machine-only trainer</a> has 11 faults to find on two kinds of anesthesia machine.</p>
 </div></section>
 
 <section id="case"><div class="wrap">
-  <h2>One case, start to finish</h2>
+  <h2>The operating room: one case, start to finish</h2>
   <p class="sub">You do each step with your hands, in the order you would on the day. Nothing is a checkbox.</p>
 
   <div class="step"><div class="txt"><div class="num">Airway cart</div><h3>Pick it up and test it</h3>
@@ -103,43 +101,25 @@
   </div>
 </div></section>
 
-<section id="wrong"><div class="wrap">
-  <h2>When it goes wrong</h2>
-  <p class="sub">Turn on a complication, or let the simulator surprise you. The patient keeps desaturating while you decide.</p>
-  <div class="grid g4">
-    <div class="tile"><span class="tag">Airway</span><h3>Laryngospasm</h3><p>The cords close after induction. Call for help, apply pressure, deepen or paralyse before the saturation falls.</p></div>
-    <div class="tile"><span class="tag">Airway</span><h3>Cannot ventilate</h3><p>The bag will not move air. Work through repositioning, airway adjuncts and a rescue airway.</p></div>
-    <div class="tile"><span class="tag">Airway</span><h3>Tube in the esophagus</h3><p>No CO2 trace, no chest rise. Recognise it, take the tube out, re-oxygenate and try again.</p></div>
-    <div class="tile"><span class="tag">Machine</span><h3>A fault mid-case</h3><p>A leak, a stuck valve, exhausted absorbent, a failing oxygen supply. Find it and fix it while the case goes on.</p></div>
-  </div>
-</div></section>
-
 <section id="score"><div class="wrap">
   <div class="step" style="margin-top:0"><div class="txt"><div class="num">Debrief</div><h2>Graded like a checkoff</h2>
     <p>Every case ends with a pass or fail, a letter grade, and a score sheet that shows each step, what it was worth and what you got.</p>
-    <ul><li>Critical misses fail the case regardless of the total</li><li>“What to do differently”, worst first</li><li>A timeline of every action with the clock</li><li>Guided mode shows one next step at a time; exam mode shows nothing</li></ul>
+    <ul><li>Critical misses fail the case regardless of the total</li><li>“What to do differently”, worst first</li><li>A timeline of every action with the clock</li><li>Guided shows one next step at a time; Exam shows nothing</li></ul>
     <div class="cta" style="margin-top:18px"><button class="primary" data-acct="signup">Create a free account</button><a class="btn" href="progress.html">See the progress page</a></div>
     <p style="color:var(--mut);font-size:15px;margin-top:10px">With an account every graded case is saved, and the progress page shows your best score per scenario and the steps you miss most.</p></div>
     <div class="shot"><img loading="lazy" src="img/debrief.jpg" width="1280" height="799" alt="The debrief: grade A, pass 94 percent, with a score sheet of graded steps."></div></div>
 </div></section>
 
-<section id="pricing"><div class="wrap">
-  <h2>Pricing</h2>
-  <p class="sub">Everything is free while OR Sim is in beta. Paid plans come later, and people with beta accounts will hear first.</p>
-  <div class="grid g3">
-    <div class="tile hi"><span class="tag go">Now</span><h3>Beta</h3><div class="price">$0</div>
-      <ul><li>All patients, modes and complications</li><li>Machine trainer and fault drills</li><li>Saved scores and progress with a free account</li></ul><a class="btn primary" href="sim.html">Start a case</a></div>
-    <div class="tile"><span class="tag calm">Later</span><h3>Student</h3><div class="price"><small>price not set yet</small></div>
-      <ul><li>For individual students, after the beta</li><li>Scores from the beta stay with your account</li><li>Beta accounts are told before anything changes</li></ul><button data-acct="signup">Create a free account</button></div>
-    <div class="tile"><span class="tag calm">In planning</span><h3>Programs</h3><div class="price"><small>per cohort</small></div>
-      <ul><li>Access for a whole class</li><li>Instructor view of class results</li><li>Cases matched to your checkoff rubric</li></ul><a class="btn" href="#programs">Tell us what you need</a></div>
-  </div>
-</div></section>
+<section id="pricing"><div class="wrap"><div class="tile hi">
+  <span class="tag go">Now</span><h2 style="margin:0 0 6px">Free while it is in beta</h2>
+  <p>Every track, every case, and saved scores with a free account. Paid plans may come later. Nothing is charged unless you choose a plan.</p>
+  <div class="cta" style="margin-top:14px"><button class="primary" data-acct="signup">Create a free account</button><a class="btn" href="#tracks">Pick your track</a></div>
+</div></div></section>
 
 <section id="programs"><div class="wrap"><div class="grid g2">
   <div><h2>For programs and sim labs</h2>
-    <p class="sub" style="margin-bottom:14px">OR Sim runs on the laptops and phones students already own, so it can cover the practice hours between sessions in the sim centre.</p>
-    <p style="color:var(--soft)">If you teach in a nurse anesthesia, anesthesiologist assistant or nursing program and want cohort access, an instructor view or cases built around your rubric, leave a note. It also helps to know which anesthesia machine your students train on.</p></div>
+    <p class="sub" style="margin-bottom:14px">Students practice on their own phone or laptop between sim-lab sessions.</p>
+    <p style="color:var(--soft)">Teach a class? Tell us what you would need: access for a cohort, a view of class results, or a different case. Nothing here is built yet, so your note decides what comes first.</p></div>
   <div class="tile"><h3>Leave a note</h3>
     <form class="lead" id="leadForm" novalidate>
       <input id="ldEmail" type="email" autocomplete="email" placeholder="Work or school email" aria-label="Email" required>
@@ -152,13 +132,14 @@
 <section><div class="wrap"><div class="honest">
   <h3>What this is, and what it is not</h3>
   <p>OR Sim is a study tool built independently. It is not affiliated with any school, hospital or equipment manufacturer, and it is not for clinical use.</p>
-  <p>The physiology is simplified. Drug ranges follow common adult teaching references. <b>The clinical content has not yet been reviewed by a practising anesthesia provider</b>; that review is the next milestone. Until then, and after it, your program's rubric and your preceptor come first.</p>
+  <p>The patient models are simplified. <b>No clinician has reviewed the content yet.</b> Your program and your preceptor come first.</p>
   <p>Found something wrong or unrealistic? <button class="ghost" id="fbLink" style="padding:0;text-decoration:underline;color:var(--acc)">Send a correction</button>.</p>
 </div></div></section>
 </main>
 
 <footer><div class="wrap">
-  <span>© 2026 OR Sim</span><a href="sim.html">Simulator</a><a href="machine.html">Machine-only trainer</a><a href="progress.html">Your progress</a><span class="grow"></span><a href="legal.html#terms">Terms</a><a href="legal.html#privacy">Privacy</a>
+  <span>© 2026 OR Sim</span><a href="#tracks">Tracks</a><a href="machine.html">Machine-only trainer</a><a href="progress.html">Your progress</a><span class="grow"></span><a href="legal.html#terms">Terms</a><a href="legal.html#privacy">Privacy</a>
+  <p>Training aid only. Not clinically reviewed. Not for patient care.</p>
   <p>Patient head: “Infinite, 3D Head Scan” by Lee Perry-Smith, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, via the three.js examples. All equipment is generic and modelled in code.</p>
 </div></footer>
 
@@ -173,10 +154,10 @@ document.getElementById('fbLink').onclick = () => PF.openFeedback({ screen: 'lan
 const f = document.getElementById('leadForm'), msg = document.getElementById('ldMsg');
 f.onsubmit = async e => {
   e.preventDefault(); const email = document.getElementById('ldEmail').value.trim();
-  if (!/^\S+@\S+\.\S+$/.test(email)) { msg.textContent = 'That email does not look right.'; msg.className = 'msg bad'; return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = 'That email does not look right.'; msg.className = 'msg bad'; return; }
   const btn = f.querySelector('button'); btn.disabled = true; msg.textContent = 'Sending…'; msg.className = 'msg';
   try { await PF.joinList({ email, kind: 'program', program: document.getElementById('ldProg').value.trim(), note: document.getElementById('ldNote').value.trim() }); f.reset(); msg.textContent = 'Thank you. Your note has been received.'; msg.className = 'msg ok'; }
-  catch (err) { msg.textContent = err.message; msg.className = 'msg bad'; }
+  catch (err) { msg.textContent = /fetch|network|load/i.test(String(err && err.message)) ? 'Could not send. Check your connection and try again.' : (err && err.message) || 'Could not send.'; msg.className = 'msg bad'; }
   btn.disabled = false;
 };
 </script>

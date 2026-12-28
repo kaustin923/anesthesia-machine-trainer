@@ -68,7 +68,7 @@ function drawHome() {
   $('trackPick').className = 'seg n' + D.TRACKS.length;
   $('trackPick').innerHTML = D.TRACKS.map(t => `<button type="button" data-track="${t.id}" aria-pressed="${t.id === pick.track}"${t.short ? ` aria-label="${esc(t.name)}"` : ''}>${esc(t.short || t.name)}</button>`).join('');
   $('modePick').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === pick.mode ? 'true' : 'false'));
-  $('modeLine').textContent = (D.TRACKS.find(t => t.id === pick.track).who) + '. ' + (pick.mode === 'guided' ? 'Practice shows the answer after every read.' : 'Test gives no help. Score at the end.');
+  $('modeLine').textContent = (D.TRACKS.find(t => t.id === pick.track).who) + '. ' + (pick.mode === 'guided' ? 'Guided shows the answer after each question.' : 'Test gives no help. Score at the end.');
   const fresh = drills.find(d => !best(d.id));
   $('drills').innerHTML = drills.map(d => `<button type="button" class="drill${fresh && fresh.id === d.id ? ' want' : ''}" data-drill="${d.id}">
     <span class="mini ${d.id}">${MINI[d.id] ? MINI[d.id]() : `<canvas data-mini="${d.id}"></canvas>`}</span>
@@ -434,7 +434,7 @@ function finish() {
     : `<li><b>${esc(it.name)}</b><span>${esc(it.res[1].right)}</span><small>You said: ${it.res.filter(r => !r.ok).map(r => esc(r.said)).join(', ')}. ${esc(it.def.cue)}</small></li>`;
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   $('end').innerHTML = `<div class="card">
-    <div class="grade ${passed ? 'pass' : 'fail'}"><div class="g">${letter}</div><div><h1>${pct}% · ${passed ? 'Pass' : 'Not yet'}</h1><p>${esc(drill.name)} · ${S.mode === 'exam' ? 'Test' : 'Practice'} · ${esc(D.TRACKS.find(t => t.id === S.track).name)}</p></div></div>
+    <div class="grade ${passed ? 'pass' : 'fail'}"><div class="g">${letter}</div><div><h1>${pct}% · ${passed ? 'Pass' : 'Not yet'}</h1><p>${esc(drill.name)} · ${S.mode === 'exam' ? 'Test' : 'Guided'} · ${esc(D.TRACKS.find(t => t.id === S.track).name)}</p></div></div>
     <div class="stats">${stat(S.pts + '/' + S.max, 'points')}${stat(fmtT(sec), 'time')}${stat(S.bestStreak, 'best streak')}${stat(Math.max(was, pct) + '%', record && was ? 'new best' : 'your best')}</div>
     ${missed.length ? `<h2>Missed</h2><ul class="missed">${missed.map(row).join('')}</ul>` : '<h2>Clean round</h2><p class="clean">Nothing missed. Try Test mode or another drill.</p>'}
     <div class="row"><button type="button" class="primary big want" id="again">Play again</button><button type="button" class="big" id="others">Other drills</button></div>

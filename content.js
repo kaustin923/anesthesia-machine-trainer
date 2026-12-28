@@ -59,7 +59,7 @@
     { id: 'o2cal', label: 'Recalibrate the O2 sensor', run: s => { const hit = s.f.o2SensorGain !== 1; s.f.o2SensorGain = 1; return hit; } },
   ];
 
-  // Pre-use checkout: the 15 items of the ASA 2008 Recommendations for Pre-Anesthesia Checkout Procedures (paraphrased).
+  // Pre-use checkout: 15 items in the order a machine check is usually taught, in this trainer's own words.
   // `daily` items are done once a day; the rest before every case.
   const D = (id, apply) => ({ id, apply });
   const CHECK = [
