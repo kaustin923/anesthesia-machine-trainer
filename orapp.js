@@ -118,7 +118,7 @@ function stepComp(dt) {
 }
 // Wake-up: the end of the case. Reverse the block, wash the agent out, and take the tube out of an awake patient.
 function stepWake(dt) {
-  const w = S.wake, pt = S.pt, he = S.def.sex === 'M' ? 'He' : 'She';
+  const w = S.wake, pt = S.pt, he = S.def.sex === 'M' ? 'He' : 'She'; if (w.n0 == null) w.n0 = pt.tof;
   if (!w.closed && sim.t > w.t0 + 75) { w.closed = true; pt.surg = 0; say("Surgeon: 'Dressing is on. All yours.'"); }
   if (pt.conscious && pt.block > 0.5) w.aware = (w.aware || 0) + dt;
   if (S.intubated) {
@@ -160,8 +160,9 @@ function wakeHint(H) {
     return H(null, 'Reversal is working. It takes a minute.', 'Wait for the ratio before you let the patient wake.');
   }
   if (sim.mode === 'vent') {
-    if (pt.macFrac > 0.4) return H(null, `Agent washing out (${mac}). It takes a minute.`, 'Keep ventilating: the lungs are the only way out for the agent.');
     if (sim.apl > 2) return H('machine', 'APL valve open (0).', `So ${he} can breathe out freely on the bag.`);
+    if (pt.macFrac > (w.washed ? 0.5 : 0.4)) return H(null, `Agent washing out (${mac}). It takes a minute.`, 'Keep ventilating: the lungs are the only way out for the agent.');
+    w.washed = true;
     return H('machine', `Machine: Vent → Bag. Let ${him} breathe.`, '');
   }
   if (sim.apl > 2) return H('machine', 'APL valve open (0).', `So ${he} can breathe out freely.`);
@@ -203,7 +204,7 @@ function tick(dt) {
   if (S.mouthT > 0 && sim.t > S.mouthT) S.mouthT = -9;
   if (sim.arrested && !S.over) { say('Cardiac arrest from hypoxia.', 'bad'); finish(); }
   const faultHold = S.fault && S.fault.fixedAt == null && sim.t < S.fault.t0 + 240;
-  if (S.endAt && sim.t >= S.endAt && !faultHold && !S.over) finish();
+  if (S.endAt && sim.t >= S.endAt && !faultHold && !S.over) { if (S.opts.full && !S.wake && S.intubated === 'ett' && has('incision') && sim.mode === 'vent') toWake(); else finish(); }
 }
 
 // ---------------------------------------------------------------- actions
@@ -710,6 +711,10 @@ function drawScreens(gm, gp, w, h) {
 }
 
 // ---------------------------------------------------------------- scoring
+const maintSnap = () => ({ onVent: !!S.intubated && sim.mode === 'vent', tv: sim.tv, peep: sim.peep, etco2: sim.m.etco2, mac: S.pt.macFrac, awareT: S.pt.awareT, fgf: sim.o2Flow + sim.airFlow + sim.n2oFlow, fio2: sim.m.fio2 });
+// An hour of surgery in one step: induction drugs gone, some opioid left, the paralytic partly worn off (how far depends on the patient).
+function hourLater() { const pt = S.pt, d = S.def; pt.pending.length = 0; for (const k in pt.A) pt.A[k] = pt.Ce[k] = 0; pt.A.fentanyl = pt.Ce.fentanyl = 0.4; pt.A.rocuronium = pt.Ce.rocuronium = d.id === 'ortiz' ? 0.72 : d.id === 'whitfield' ? 0.42 : 0.455; pt.sugCap = 0; pt.stim = 0; sim.body.agent = Math.max(sim.body.agent, sim.lung.agent * 0.87); }
+function toWake() { S.snap.maint = maintSnap(); S.endAt = null; hourLater(); S.pt.nibp.interval = 150; S.wake = { t0: sim.t, pt0: S.pt.t, n0: null }; S.log.push({ t: sim.t, text: 'One hour of surgery later.' }); say(`An hour later. Surgeon: 'Last stitches going in. Start waking ${S.def.sex === 'M' ? 'him' : 'her'} up.'`); refresh(); }
 function score() {
   const e = S.ev, pt = S.pt, d = S.def, items = [], t = k => e[k], firstDrug = Math.min(...['d_midazolam', 'd_fentanyl', 'd_lidocaine', 'd_propofol'].map(k => e[k] == null ? Infinity : e[k]));
   const before = (a, bT) => e[a] != null && e[a] <= bT; const prop = S.snap.first_propofol, tN = Math.min(e.d_rocuronium == null ? Infinity : e.d_rocuronium, e.d_succinylcholine == null ? Infinity : e.d_succinylcholine);
@@ -743,11 +748,11 @@ function score() {
   add('Intubated on the first attempt', 4, !has('intub') ? 0 : S.failed === 0 ? 4 : 1.5, has('intub') ? `${S.failed} failed attempt${S.failed === 1 ? '' : 's'} first.` : 'The airway was never secured.', !has('intub'));
   add('Cuff inflated, tube secured', 3, (has('cuff') ? 1.5 : 0) + (has('secure') ? 1.5 : 0), 'Inflate the cuff and tape the tube.');
   add('Confirmed tube placement', 6, !has('confirm') ? 0 : (e.vent != null && e.vent < e.confirm ? 3 : 6), has('confirm') ? 'Confirm with CO2 and breath sounds before you switch to the ventilator.' : 'Never confirmed with CO2, breath sounds and chest rise.', true);
-  const tvk = sim.tv * 1000 / pt.ibw, onVent = S.intubated && sim.mode === 'vent', co2ok = sim.m.etco2 >= 33 && sim.m.etco2 <= 47;
-  add('Ventilator set for this patient', 7, !onVent ? 0 : (tvk >= 5.9 && tvk <= 8.1 ? 4 : tvk >= 5 && tvk <= 9 ? 2 : 0) + (sim.peep >= 4 && sim.peep <= 8 ? 1.5 : 0) + (co2ok ? 1.5 : 0), onVent ? `Tidal volume ${Math.round(sim.tv * 1000)} mL is ${r1(tvk)} mL/kg of ideal weight (${Math.round(pt.ibw)} kg); aim for 6–8. PEEP ${sim.peep}. End-tidal CO2 ${Math.round(sim.m.etco2)}.` : 'The patient was never put on the ventilator.', true);
-  add('Kept the patient asleep (anesthetic on in time)', 7, !has('intub') ? 0 : pt.awareT < 15 ? (pt.macFrac >= 0.6 ? 7 : 4) : pt.awareT < 60 ? 3 : 0, pt.awareT >= 15 ? `Paralysed with too little anesthetic for ${Math.round(pt.awareT)} s: a risk of awareness. Start the vapor as soon as the tube is confirmed.` : `End-tidal agent is only ${r1(pt.macFrac)} MAC. Aim for about 0.8–1.2.`, true);
-  const fgf = sim.o2Flow + sim.airFlow + sim.n2oFlow;
-  add('Fresh gas turned down for maintenance', 3, !onVent ? 0 : (fgf <= 3.05 ? 2 : 0) + ((sim.m.fio2 || 100) < 90 ? 1 : 0), `Fresh gas ${r1(fgf)} L/min, FiO2 ${Math.round(sim.m.fio2 || 0)}%. About 2 L/min with some air is typical.`);
+  const M = S.snap.maint || maintSnap(), tvk = M.tv * 1000 / pt.ibw, onVent = M.onVent, co2ok = M.etco2 >= 33 && M.etco2 <= 47;
+  add('Ventilator set for this patient', 7, !onVent ? 0 : (tvk >= 5.9 && tvk <= 8.1 ? 4 : tvk >= 5 && tvk <= 9 ? 2 : 0) + (M.peep >= 4 && M.peep <= 8 ? 1.5 : 0) + (co2ok ? 1.5 : 0), onVent ? `Tidal volume ${Math.round(M.tv * 1000)} mL is ${r1(tvk)} mL/kg of ideal weight (${Math.round(pt.ibw)} kg); aim for 6–8. PEEP ${M.peep}. End-tidal CO2 ${Math.round(M.etco2)}.` : 'The patient was never put on the ventilator.', true);
+  add('Kept the patient asleep (anesthetic on in time)', 7, !has('intub') ? 0 : M.awareT < 15 ? (M.mac >= 0.6 ? 7 : 4) : M.awareT < 60 ? 3 : 0, M.awareT >= 15 ? `Paralysed with too little anesthetic for ${Math.round(M.awareT)} s: a risk of awareness. Start the vapor as soon as the tube is confirmed.` : `End-tidal agent is only ${r1(M.mac)} MAC. Aim for about 0.8–1.2.`, true);
+  const fgf = M.fgf;
+  add('Fresh gas turned down for maintenance', 3, !onVent ? 0 : (fgf <= 3.05 ? 2 : 0) + ((M.fio2 || 100) < 90 ? 1 : 0), `Fresh gas ${r1(fgf)} L/min, FiO2 ${Math.round(M.fio2 || 0)}%. About 2 L/min with some air is typical.`);
   add('Blood pressure kept up', 6, pt.lowMapT < 45 ? 6 : pt.lowMapT < 150 ? 3 : 0, `Mean pressure was under 65 for ${Math.round(pt.lowMapT)} s (lowest ${Math.round(pt.minMap)}). Cycle the cuff often after induction and treat early.`);
   add('Oxygen saturation kept safe', 8, S.minSpo2 >= 94 ? 8 : S.minSpo2 >= 90 ? 4 : 0, `Lowest SpO2 was ${Math.round(S.minSpo2)}%.`, true);
   const abx = pt.given.find(x => x.drug === 'cefazolin'), ar = range('cefazolin');
@@ -844,9 +849,9 @@ function prep(stage) {
     relaxed() { sim.apl = 20; A.jaw(); S.autoBag = true; run(() => has('mv'), 60); A.give('rocuronium', roc); run(() => pt.tof === 0, 300); A.tof(); S.autoBag = false; sim.squeeze = false; },
     tubed() { A.intubate(); run(() => S.intubated && !S.laryng, 60); A.cuff(); }, secured() { S.autoBag = true; run(() => S.tubeBreaths >= 2, 30); A.confirm(); A.secure(); S.autoBag = false; sim.squeeze = false; },
     // an hour later: on the ventilator at about 1 MAC, induction drugs gone, the paralytic partly worn off (how far depends on the patient)
-    maint() { mark('vent'); mark('volatile'); mark('incision'); S.incisionAt = null; A.give('cefazolin', range('cefazolin').lo); pt.pending.length = 0;
+    maint() { mark('vent'); mark('volatile'); mark('incision'); S.incisionAt = null; A.give('cefazolin', range('cefazolin').lo);
       Object.assign(sim, { mode: 'vent', tv: Math.round(7 * pt.ibw / 25) * 25 / 1000, rr: 12, peep: 5, o2Flow: 1, airFlow: 1, n2oFlow: 0, vapDial: 2 }); sim.lung.agent = 0.019; sim.insp.agent = 0.02; sim.exp.agent = 0.019; sim.body.agent = 0.0165;
-      for (const k in pt.A) pt.A[k] = pt.Ce[k] = 0; pt.A.fentanyl = pt.Ce.fentanyl = 0.4; pt.A.rocuronium = pt.Ce.rocuronium = d.id === 'ortiz' ? 0.72 : d.id === 'whitfield' ? 0.42 : 0.455; pt.surg = 0.4; pt.nibp.interval = 150;
+      hourLater(); pt.surg = 0.4; pt.nibp.interval = 150;
       run(() => false, 75); S.tofSeen = null; S.minSpo2 = Math.min(100, sim.spo2); S.wake = { t0: sim.t, pt0: pt.t, n0: pt.tof }; },
   };
   for (const st of STAGES) { steps[st](); if (st === stage) break; }
@@ -869,7 +874,7 @@ function showStart() {
   const dw = $('drillPick'); dw.innerHTML = ''; DRILLS.forEach(dr => { const b0 = best('orsim-drill-' + dr.id), b = el('button', '', `${b0 ? '<em>' + b0 + '%</em>' : ''}<b>${dr.name}</b><span>${dr.sub}</span>`); b.onclick = () => startDrill(dr.id); dw.appendChild(b); });
 }
 document.querySelectorAll('#modePick button').forEach(b => b.onclick = () => { pick.mode = b.dataset.m; document.querySelectorAll('#modePick button').forEach(x => x.classList.toggle('on', x === b)); });
-const begin = mode => { if (!room) return showStart(); PF.track('case_start', { patient: pick.pt.id, mode: mode || pick.mode, comp: $('compPick').value }); return newCase(mode === 'demo' && pick.pt.rsi ? PATIENTS[0] : pick.pt, mode || pick.mode, { machine: $('machPick').value, fault: $('faultOpt').checked, comp: $('compPick').value }); };
+const begin = mode => { if (!room) return showStart(); PF.track('case_start', { patient: pick.pt.id, mode: mode || pick.mode, comp: $('compPick').value }); return newCase(mode === 'demo' && pick.pt.rsi ? PATIENTS[0] : pick.pt, mode || pick.mode, { machine: $('machPick').value, fault: $('faultOpt').checked, comp: $('compPick').value, full: $('fullOpt').checked && mode !== 'demo' }); };
 $('go').onclick = () => { sfx.wake(); begin(); }; $('demoBtn').onclick = () => begin('demo');
 PF.mountChip($('acct')); PF.track('sim_open'); $('fbBtn').onclick = () => PF.openFeedback({ screen: 'start' });
 $('startTour').onclick = () => { begin('guided'); startTour(); };

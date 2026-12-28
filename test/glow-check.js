@@ -18,7 +18,7 @@ export async function follow(pid = 'reed', comp = 'none', maxSec = 240, drill = 
     if (L) { if (!L.auto && L.phase === 'view') { L.lift = Math.min(1, L.lift + 0.15); const p = document.querySelector('#lscope .glow'); if (p) { steps.push(p.innerText); p.click(); } } continue; }
     if (S.steth) continue;
     if (!h) { steps.push('NO HINT'); break; }
-    if (/^Stable\./.test(h.t)) { if (S.speed < 4) document.querySelector('#speed button[data-s="4"]').click(); if (/Watch the monitor/.test(h.t)) { app.finish(); break; } continue; }
+    if (/^Stable\./.test(h.t)) { if (S.speed < 4) document.querySelector('#speed button[data-s="4"]').click(); if (/Watch the monitor/.test(h.t) && !(S.opts && S.opts.full)) { app.finish(); break; } continue; }
     if (atM && h.st === 'machine') { if (!machine(h.t)) return { pid, comp, stuck: 'machine: ' + h.t, steps }; steps.push('[machine] ' + h.t); await zz(400); continue; }
     const all = [...document.querySelectorAll('.glow, .spot.next')].filter(vis), main = all.filter(n => !n.closest('#speed') && !n.classList.contains('lab')), n = main[0] || all[0];
     const key = h.t.replace(/\d+/g, '#') + '|' + (n ? n.innerText.trim() : 'none'); same = key === last ? same + 1 : 0; last = key;
