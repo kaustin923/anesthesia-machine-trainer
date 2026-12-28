@@ -31,13 +31,14 @@ const fmtT = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 6
 const day = iso => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const VENT = { first: 'First settings', ards: 'Protect the lung', trap: 'Trapped gas', peak: 'Peak pressure alarm', plat: 'Both pressures up', low: 'Low pressure alarm', gas: 'Blood gas', wean: 'Ready to wean?' }, SKILL = { dose: 'Dose math', capno: 'Read the CO2 trace', monitor: 'Read the monitor', timeout: 'Surgical time-out', count: 'The count' },
   TRACK = { anesthesia: 'Anesthesia', emergency: 'Emergency', nursing: 'Nursing', respiratory: 'Respiratory', periop: 'OR nurse' },
+  CODE = { vf: 'VF arrest', pvt: 'Pulseless VT', asys: 'Asystole', pea: 'PEA', tachy: 'Fast heart, with a pulse', brady: 'Slow heart', after: 'After the shock', monitor: 'Alarm on the monitor' },
   PUMP = { first: 'First infusion', piggy: 'Piggyback', dose: 'Weight-based drip', occl: 'Downstream occlusion', air: 'Air in line', bag: 'End of the bag', titrate: 'Rate change', stop: 'Stop and think' };
 const kind = a => String(a.patient || '').split(':').length > 1 ? String(a.patient).split(':')[0] : 'case';
 const scen = a => { const id = String(a.patient || '').split(':')[1], k = kind(a);
   if (k === 'vent') return 'Vent Lab · ' + (VENT[id] || id) + (a.comp && a.comp !== 'none' ? ' (' + a.comp + ')' : '');
   if (k === 'long') return (PT[id] || id) + ' · long case' + (a.comp && COMP[a.comp] ? ' + ' + COMP[a.comp].toLowerCase() : '') + (a.fault ? ' + machine fault' : '');
   if (k === 'pump') return 'Pump Lab · ' + (PUMP[id] || id) + (a.comp && a.comp !== 'none' ? ' (' + a.comp + ')' : '');
-  if (k === 'code') return 'Code Lab · ' + id + (a.comp && a.comp !== 'none' ? ' (' + a.comp + ')' : '');
+  if (k === 'code') return 'Code Lab · ' + (CODE[id] || id) + (a.comp && a.comp !== 'none' ? ' (' + a.comp + ')' : '');
   if (k === 'skill') return 'Skill check · ' + (SKILL[id] || id) + (a.comp && a.comp !== 'none' ? ' · ' + (TRACK[a.comp] || a.comp) : '');
   return (PT[a.patient] || a.patient) + (a.comp && COMP[a.comp] ? ' + ' + COMP[a.comp].toLowerCase() : '') + (a.fault ? ' + machine fault' : ''); };
 const body = document.getElementById('body');

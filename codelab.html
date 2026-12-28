@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="img/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="img/icon-180.png"><link rel="manifest" href="site.webmanifest"><meta name="theme-color" content="#0b1014">
+<title>Code Lab · OR Sim</title>
+<meta name="description" content="Stand at a monitor-defibrillator. Read the rhythm, check the patient, shock, pace and run the code, then get graded. For paramedic and EMT students, nursing students and residents.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="codelab.css">
+</head>
+<body>
+
+<!-- ============================ call board: pick a case ============================ -->
+<section id="start">
+  <header class="wardbar">
+    <a class="home" href="index.html" aria-label="Back to OR Sim"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 1 2 8l6 7"/></svg>OR Sim</a>
+    <h1>Code Lab</h1>
+    <div class="modesw" role="group" aria-label="How to play">
+      <button type="button" data-mode="guided" aria-pressed="true">Guided</button>
+      <button type="button" data-mode="exam" aria-pressed="false">Test</button>
+    </div>
+  </header>
+  <p class="wardsub" id="modeLine">Follow the glow.</p>
+  <ol id="cases" class="board"></ol>
+  <div id="acct"></div>
+  <p class="fine">Training aid only. Not clinically reviewed. Not for patient care.</p>
+</section>
+
+<!-- ============================ at the patient ============================ -->
+<section id="bed" hidden>
+  <div id="top">
+    <header id="bar">
+      <button type="button" id="quit" class="ib" aria-label="All scenarios"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 1 2 8l6 7"/></svg></button>
+      <div id="caseName"></div>
+      <div id="clock" aria-label="Case time">00:00</div>
+      <div id="speed" role="group" aria-label="Clock speed">
+        <button type="button" data-s="1" aria-pressed="true">1x</button><button type="button" data-s="2" aria-pressed="false">2x</button><button type="button" data-s="4" aria-pressed="false" data-w="speed">4x</button>
+      </div>
+      <button type="button" id="sound" class="ib" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 22 18" aria-hidden="true"><path d="M2 6.5h3.5L10 3v12l-4.5-3.5H2z"/><path class="on" d="M13.5 6a4 4 0 0 1 0 6M16 3.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="m14 6 5 6m0-6-5 6"/></svg></button>
+    </header>
+    <div id="guide" role="status" aria-live="polite"><i aria-hidden="true"></i><div class="gt"><span id="guideText"></span><small id="guideGloss" hidden></small></div></div>
+    <div id="paused" hidden>Paused while you read</div>
+  </div>
+
+  <main id="stage">
+    <!-- monitor-defibrillator -->
+    <div id="defib" class="bezel" aria-label="Monitor-defibrillator">
+      <div class="grip" aria-hidden="true"></div>
+      <div id="lamp" aria-hidden="true"></div>
+      <div class="screen" id="screen">
+        <div id="statusbar"><span id="modeTag"></span><span id="alarmText"></span><span id="leadTag"></span></div>
+        <div class="scr-body">
+          <canvas id="waves" aria-label="ECG, pulse and carbon dioxide traces"></canvas>
+          <div id="nums" aria-label="Vital signs">
+            <div class="nv hr"><span>HR</span><b id="vHr">--</b><small>/min</small></div>
+            <div class="nv sp" title="SpO2: oxygen in the blood, from the finger clip" data-tip="SpO2: oxygen in the blood, from the finger clip"><span>SpO<sub>2</sub></span><b id="vSp">--</b><small>%</small></div>
+            <div class="nv co" title="EtCO2: carbon dioxide in the breath out" data-tip="EtCO2: carbon dioxide in the breath out"><span>EtCO<sub>2</sub></span><b id="vEt">--</b><small>mmHg</small></div>
+            <div class="nv bp" title="NIBP: blood pressure from the arm cuff" data-tip="NIBP: blood pressure from the arm cuff"><span>NIBP</span><b id="vBp">--/--</b><small>mmHg</small></div>
+          </div>
+        </div>
+        <div id="strip" aria-label="Device settings">
+          <div class="sv" id="c1"><span></span><b></b><small></small></div>
+          <div class="sv" id="c2"><span></span><b></b><small></small></div>
+          <div class="sv" id="c3"><span></span><b></b><small></small></div>
+          <div class="sv" id="c4"><span>CPR</span><b>0:00</b><small></small></div>
+        </div>
+      </div>
+      <div class="keys">
+        <div class="modes" role="group" aria-label="Mode">
+          <button type="button" class="hk md" data-w="mode:off"><i class="led"></i>Off</button>
+          <button type="button" class="hk md" data-w="mode:monitor"><i class="led"></i>Monitor</button>
+          <button type="button" class="hk md" data-w="mode:defib"><i class="led"></i>Defib</button>
+          <button type="button" class="hk md" data-w="mode:pacer"><i class="led"></i>Pacer</button>
+        </div>
+        <button type="button" class="hk" data-w="dev:lead" aria-label="Lead select" title="Lead: which wires the trace is read through. Pads, I, II or III." data-tip="Lead: which wires the trace is read through">Lead</button>
+        <button type="button" class="hk" data-w="dev:metro" aria-label="CPR metronome" title="CPR beat: a tick to compress in time with" data-tip="CPR beat: a tick to compress in time with"><i class="led"></i>CPR<br>beat</button>
+        <div class="cl defibc" role="group" aria-label="Defibrillator">
+          <button type="button" class="hk" data-w="dev:sync" title="SYNC: times the shock to the heartbeat. For a patient with a pulse." data-tip="SYNC: times the shock to the heartbeat"><i class="led"></i>Sync</button>
+          <button type="button" class="hk" data-w="dev:disarm" title="Disarm: dump the charge inside the device. No shock." data-tip="Disarm: dump the charge inside the device">Disarm</button>
+          <div class="pair en"><i class="stp" aria-hidden="true">1</i>
+            <button type="button" class="hk" data-w="dev:edn" data-rep aria-label="Energy down"><small>Energy</small><b>&minus;</b></button>
+            <button type="button" class="hk" data-w="dev:eup" data-rep aria-label="Energy up"><small>Energy</small><b>+</b></button>
+          </div>
+          <button type="button" class="hk charge" data-w="dev:charge"><i class="stp" aria-hidden="true">2</i><i class="led"></i>Charge</button>
+          <button type="button" class="hk shock" data-w="dev:shock"><i class="stp" aria-hidden="true">3</i><svg viewBox="0 0 16 22" aria-hidden="true"><path d="M10 0 1 12h5l-2 10 10-13H8z"/></svg>Shock</button>
+        </div>
+        <div class="cl pacerc" role="group" aria-label="Pacer">
+          <div class="pair"><button type="button" class="hk" data-w="pace:rdn" data-rep aria-label="Pacer rate down"><small>Rate</small><b>&minus;</b></button>
+            <button type="button" class="hk" data-w="pace:rup" data-rep aria-label="Pacer rate up"><small>Rate</small><b>+</b></button></div>
+          <div class="pair"><button type="button" class="hk" data-w="pace:mdn" data-rep aria-label="Pacer current down" title="mA: pacer current, in milliamps"><small>mA</small><b>&minus;</b></button>
+            <button type="button" class="hk" data-w="pace:mup" data-rep aria-label="Pacer current up" title="mA: pacer current. Raise it until every spike makes a beat (capture)."><small>mA</small><b>+</b></button></div>
+          <button type="button" class="hk pstart" data-w="pace:start" title="Pacing: the pads give a small shock for each beat. Capture: every spike makes a heartbeat." data-tip="Capture: every pacer spike makes a heartbeat"><i class="led"></i><span>Start pacing</span></button>
+        </div>
+      </div>
+      <div class="plate" aria-hidden="true"><b>MD-1</b> training defibrillator</div>
+    </div>
+
+    <!-- patient and team -->
+    <div id="side">
+      <div id="patient">
+        <div id="finding" role="status" aria-live="polite"><p></p><p></p></div>
+        <div id="figure">
+          <svg id="fig" viewBox="0 0 360 96" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
+            <rect class="bedf" x="1" y="3" width="358" height="90" rx="12"/>
+            <rect class="pillow" x="7" y="19" width="68" height="58" rx="13"/>
+            <path class="skin" d="M94 21c22-7 72-9 112-6 9 1 9 9 0 10-40 2-92 2-110 4z"/>
+            <path class="skin" d="M94 75c22 7 72 9 112 6 9-1 9-9 0-10-40-2-92-2-110-4z"/>
+            <path class="skin" id="trunk" d="M76 31c6-9 20-13 34-13h88c10 0 16 6 18 14v32c-2 8-8 14-18 14h-88c-14 0-28-4-34-13z"/>
+            <path class="rib" d="M112 30c8 6 8 30 0 36M134 28c9 8 9 32 0 40M156 30c8 6 8 30 0 36"/>
+            <rect class="skin" x="61" y="40" width="20" height="16" rx="6"/>
+            <ellipse class="skin" cx="44" cy="48" rx="19" ry="16"/>
+            <path class="hair" d="M26 41c2-8 9-12 17-11-5 4-8 11-8 18s3 14 8 18c-8 1-15-3-17-11z"/>
+            <g id="eyesOpen"><circle cx="46" cy="41.5" r="1.9"/><circle cx="46" cy="54.5" r="1.9"/></g>
+            <path id="eyesShut" d="M46 39.5v4M46 52.5v4"/>
+            <path class="mouth" d="M56 45.5c1.5 1.5 1.5 3.5 0 5"/>
+            <path class="sheet" d="M208 12h140c6 0 9 4 9 10v52c0 6-3 10-9 10H208c-7-12-7-60 0-72z"/>
+            <path class="fold" d="M218 16c-5 20-5 44 0 64M250 14c-3 22-3 46 0 68"/>
+            <g id="gLeads"><path class="wire" d="M82 28c30-18 90-22 150-24M82 68c60 30 120 22 150-64M192 30c14-10 26-18 40-26"/><circle cx="82" cy="28" r="4.6"/><circle cx="82" cy="68" r="4.6"/><circle cx="192" cy="30" r="4.6"/></g>
+            <g id="gPads"><path class="cable" d="M118 68c40 14 80 20 132 24M172 30c30 10 60 40 78 62"/><rect x="90" y="57" width="29" height="20" rx="4"/><rect x="141" y="20" width="32" height="20" rx="4"/><path class="padmk" d="M99 67h11M152 30h10"/></g>
+            <g id="gBag"><ellipse class="bag" cx="15" cy="48" rx="13" ry="10"/><rect class="neckp" x="26" y="45" width="10" height="6" rx="2"/><ellipse class="mask" cx="48" cy="48" rx="13" ry="11"/></g>
+            <g id="gHands"><path class="sleeve" d="M112-6 122 40M142-6 131 40"/><ellipse class="glove" cx="126" cy="47" rx="12" ry="9"/><ellipse class="glove2" cx="127" cy="46" rx="8" ry="6"/></g>
+          </svg>
+          <div id="card"></div>
+          <div id="chips"></div>
+        </div>
+        <div id="tiles">
+          <button type="button" class="tile" data-w="pt:respond"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10h-9l-4 4v-4H4z"/></svg>Respond</button>
+          <button type="button" class="tile" data-w="pt:breath"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h9a3 3 0 1 0-3-3M3 12h14a3 3 0 1 1-3 3M3 16h7"/></svg>Breathing</button>
+          <button type="button" class="tile" data-w="pt:pulse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.5 2.2C19.5 15.4 12 20 12 20z"/><path d="M6 12h3l1.5-2.5 2.5 5 1.5-2.5h3.5"/></svg>Pulse</button>
+          <button type="button" class="tile" data-w="pt:pads" aria-pressed="false" title="Pads: the two large pads that shock and pace" data-tip="Pads: the two large pads that shock and pace"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="9" height="7" rx="2"/><rect x="12" y="13" width="9" height="7" rx="2"/><path d="M12 7.5h5v5.5M12 16.5H7V11"/></svg>Pads</button>
+          <button type="button" class="tile" data-w="pt:leads" aria-pressed="false" title="Electrodes: the three small ECG stickers. They feed leads I, II and III." data-tip="Electrodes: the three small ECG stickers"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 7h7M7 9.3l3.8 6.5M17 9.3l-3.8 6.5"/></svg>Electrodes</button>
+          <button type="button" class="tile cpr" data-w="team:cpr" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m-4-4 4 4 4-4M4 17.5h16M7 21h10"/></svg><span>Compress</span></button>
+          <button type="button" class="tile" data-w="team:vent" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="7.5" cy="12" rx="5" ry="4"/><path d="M12.5 12h3l5-4v8l-5-4"/></svg>Ventilate</button>
+          <button type="button" class="tile clr" data-w="team:clear" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6.5 12h11"/></svg>All clear</button>
+          <button type="button" class="tile" data-w="team:help" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg>Help</button>
+          <button type="button" class="tile" data-w="act:drugs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 4 6 6M16.5 6.5 7 16l-2.5.5L5 14l9.5-9.5M10 9l5 5M4.5 19.5 2 22"/></svg>Drugs</button>
+          <button type="button" class="tile" data-w="act:causes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5.5 5.5M8.5 8.8a2.2 2.2 0 1 1 3 2c-.7.3-1 .8-1 1.5M10.5 14.2v.1"/></svg>Causes</button>
+          <button type="button" class="tile" data-w="team:vagal" title="Vagal: bearing down hard, to slow the heart" data-tip="Vagal: bearing down hard, to slow the heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12c3-7 5 7 8 0s5 7 8 0M19 12h2"/></svg>Vagal</button>
+          <button type="button" class="tile" data-w="act:log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Log</button>
+          <button type="button" class="tile fin" data-w="act:finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 1h12l-2.5 4L17 13H5"/></svg><span>Finish</span></button>
+        </div>
+      </div>
+      <section id="logPane" aria-label="Code log"><h2>Code log</h2><ol class="loglist" id="logPaneList"></ol></section>
+    </div>
+  </main>
+  <p class="fine">Training aid only. Not clinically reviewed. Not for patient care.</p>
+</section>
+
+<div id="sheet" hidden role="dialog" aria-modal="false" aria-labelledby="shTitle" tabindex="-1"></div>
+<div id="tip" hidden role="tooltip"></div>
+<div id="alarmLive" class="sr" role="status" aria-live="assertive"></div>
+<div id="debrief" hidden role="dialog" aria-modal="true" aria-labelledby="dbTitle"><div id="debriefCard"></div></div>
+<div id="autoOut" hidden></div>
+
+<script type="module" src="codelab.js"></script>
+</body>
+</html>
