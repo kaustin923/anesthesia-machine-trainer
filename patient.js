@@ -17,7 +17,7 @@
     lidocaine:      { name: 'Lidocaine 2%', cls: 'Local anesthetic', unit: 'mg', conc: 20, label: '#9aa4ad', on: 45, off: 600, perKg: true },
     propofol:       { name: 'Propofol', cls: 'Induction agent', unit: 'mg', conc: 10, label: '#f5e04a', on: 20, off: 420, perKg: true },
     rocuronium:     { name: 'Rocuronium', cls: 'Neuromuscular blocker', unit: 'mg', conc: 10, label: '#ef5350', on: 45, off: 2400, perKg: true },
-    succinylcholine:{ name: 'Succinylcholine', cls: 'Neuromuscular blocker', unit: 'mg', conc: 20, label: '#ef5350', on: 45, off: 480, perKg: true },
+    succinylcholine:{ name: 'Succinylcholine', cls: 'Neuromuscular blocker', unit: 'mg', conc: 20, label: '#ef5350', on: 60, off: 300, perKg: true },
     phenylephrine:  { name: 'Phenylephrine', cls: 'Vasopressor', unit: 'mcg', conc: 100, label: '#b08adf', on: 30, off: 240 },
     ephedrine:      { name: 'Ephedrine', cls: 'Vasopressor', unit: 'mg', conc: 5, label: '#b08adf', on: 60, off: 600 },
     glycopyrrolate: { name: 'Glycopyrrolate', cls: 'Anticholinergic', unit: 'mg', conc: 0.2, label: '#6fbf73', on: 90, off: 1800 },
@@ -70,6 +70,8 @@
     }
     // once roused at the end of a case, a patient does not drift straight back to sleep at the threshold
     get conscious() { return this.hyp < (this.roused ? 1.3 : 1); }
+    // Depth the hypnotic already pushed will reach within the next half minute (propofol peaks near 0.85 of the central level).
+    get hypAhead() { let a = this.A.propofol; for (const b of this.pending) if (b.drug === 'propofol') a += b.amount / this.doseWt('propofol'); return Math.max(this.hyp, 0.85 * a * this.sens + this.macFrac / 0.35 + this.Ce.midazolam * this.sens * 0.12 + this.Ce.fentanyl * 0.08); }
     get tof() { const b = this.block; return b < 0.75 ? 4 : b < 0.8 ? 3 : b < 0.85 ? 2 : b < 0.9 ? 1 : 0; }
     // quantitative train-of-four ratio (fourth twitch over first); 0.9 or more is the usual bar for extubation
     get tofRatio() { return this.tof < 4 ? 0 : clamp(1 - this.block / 0.75, 0, 1); }
@@ -111,7 +113,7 @@
       const hill = (c, ec, g) => { const x = Math.pow(Math.max(0, c), g); return x / (x + Math.pow(ec, g)); };
       // neostigmine raises the rocuronium level needed for a given block, with a ceiling: it cannot reverse a deep block
       const neoE = Math.min(1, C.neostigmine / 0.05) * clamp((0.55 - C.rocuronium) / 0.1, 0, 1);
-      this.block = clamp(Math.max(hill(C.rocuronium, 0.304 * (1 + 0.9 * neoE), 4), hill(C.succinylcholine, 0.42, 4)), 0, 1);
+      this.block = clamp(Math.max(hill(C.rocuronium, 0.304 * (1 + 0.9 * neoE), 4), hill(C.succinylcholine, 0.25, 8)), 0, 1);
 
       // breathing drive
       const dep = propE * 0.9 + fentE * 0.18 + midE * 0.08 + this.macFrac * 0.45;

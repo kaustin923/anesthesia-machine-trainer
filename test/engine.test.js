@@ -135,7 +135,7 @@ console.log('Wake-up: reversal and washout (patient model)');
   check('agent off at 10 L/min: asleep at 100 s, awake by 6 minutes', asleep && !at100 && p.conscious, 'MAC ' + p.macFrac.toFixed(2));
   { const q = new Patient({ age: 38, sex: 'M', wt: 84, ht: 180, map: 90, hr: 98 }); q.give('fentanyl', 125); for (let i = 0; i < 1000; i++) q.step(0.02, null); q.give('propofol', 170); for (let i = 0; i < 150; i++) q.step(0.02, null); q.give('succinylcholine', 100);
     let loc = null, half = null, zero = null, back = null; for (let i = 0; i < 40000; i++) { q.step(0.02, null); const t = i * 0.02; if (loc == null && !q.conscious) loc = t; if (half == null && q.block > 0.5) half = t; if (zero == null && q.tof === 0) zero = t; if (zero != null && back == null && q.tof === 4) back = t; }
-    check('rapid sequence: asleep before the succinylcholine bites, relaxed in about a minute, twitches back in 5 to 10', loc < half && zero > 40 && zero < 90 && back > 300 && back < 600, `asleep ${loc.toFixed(0)} s, half block ${half.toFixed(0)} s, 0 twitches ${zero.toFixed(0)} s, 4 twitches ${back.toFixed(0)} s`); }
+    check('rapid sequence: asleep before the succinylcholine bites, relaxed in about a minute, twitches back in 5 to 10', loc < half && zero > 30 && zero < 70 && back > 300 && back < 600, `asleep ${loc.toFixed(0)} s, half block ${half.toFixed(0)} s, 0 twitches ${zero.toFixed(0)} s, 4 twitches ${back.toFixed(0)} s`); }
   const [m2, p2] = mk(0); go(m2, p2, 120); Object.assign(m2, { vapDial: 0, o2Flow: 0.5, airFlow: 0 }); go(m2, p2, 360);
   check('low fresh gas flow keeps the patient asleep longer', p2.macFrac > p.macFrac + 0.1 && !p2.conscious, 'MAC ' + p2.macFrac.toFixed(2) + ' vs ' + p.macFrac.toFixed(2));
 }

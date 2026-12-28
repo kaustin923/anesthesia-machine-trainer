@@ -33,7 +33,7 @@ const elderly = p => p.age >= 65;
 // Accepted bolus ranges for the debrief. Per-kg ranges use the dosing weight from the patient model.
 const RANGE = {
   midazolam: p => elderly(p) ? [0.5, 1] : [0.5, 2], fentanyl: p => elderly(p) ? [0.5, 1.5] : [0.5, 2], lidocaine: () => [0.3, 1.5],
-  propofol: p => elderly(p) ? [0.8, 1.6] : [1, 2.5], rocuronium: p => p.rsi ? [1, 1.2] : [0.6, 1.2], succinylcholine: () => [1, 1.5],
+  propofol: p => elderly(p) ? [0.8, 1.6] : [1.5, 2.5], rocuronium: () => S && S.rsi ? [1, 1.2] : [0.6, 1.2], succinylcholine: () => [1, 1.5],
   phenylephrine: () => [40, 200], ephedrine: () => [5, 25], glycopyrrolate: () => [0.1, 0.4], atropine: () => [0.4, 1],
   cefazolin: p => p.wt >= 120 ? [3000, 3000] : [2000, 2000], ondansetron: () => [4, 4], dexamethasone: () => [4, 10],
   sugammadex: () => [2, 4], neostigmine: () => [0.03, 0.07],
@@ -102,7 +102,7 @@ function stepComp(dt) {
   const c = S.comp, pt = S.pt; if (sim.squeeze && !S.sqPrev) S.sq++; S.sqPrev = sim.squeeze; if (S.intubated && sim.mode === 'vent') S.ventT += dt;
   if (!c) return;
   if (c.id === 'spasm') {
-    if (c.t0 == null && S.locAt != null && sim.t > S.locAt + 14 && !S.intubated && pt.block < 0.3) { c.t0 = sim.t; c.ptT0 = pt.t; c.active = true; mark('spasm'); say('A high-pitched crow, then silence. Chest and belly see-saw but no air moves, and the CO2 trace has gone flat.', 'bad'); }
+    if (c.t0 == null && S.locAt != null && sim.t > S.locAt + 14 && !S.intubated && pt.block < 0.3) { c.t0 = sim.t; c.ptT0 = pt.t; c.active = true; mark('spasm'); realTime(); say('A high-pitched crow, then silence. Chest and belly see-saw but no air moves, and the CO2 trace has gone flat.', 'bad'); }
     if (!c.active) return;
     if (has('larson') && S.jaw && S.maskOn && sim.apl >= 10 && sim.o2Flow >= 6) mark('cpap');
     if (c.breakAt == null) { const sum = k => pt.given.filter(x => x.drug === k && x.t >= c.ptT0).reduce((a, x) => a + x.amount, 0);
@@ -135,7 +135,7 @@ function stepWake(dt) {
 }
 function wakeHint(H) {
   const w = S.wake, pt = S.pt, wt = S.def.wt, r10 = n => Math.round(n / 10) * 10, m = S.def.sex === 'M', he = m ? 'he' : 'she', him = m ? 'him' : 'her', his = m ? 'his' : 'her', mac = `MAC ${(pt.macFrac || 0).toFixed(1)}`;
-  const lastRev = Math.max(w.revAt == null ? -1e9 : w.revAt, w.rev2 == null ? -1e9 : w.rev2), more = () => { const k = pt.tof >= 2 ? 2 : 4; return `sugammadex ${k} mg/kg: ${r10(k * wt)} mg.`; }, roc = pt.Ce.succinylcholine < 0.1;
+  const lastRev = Math.max(w.revAt == null ? -1e9 : w.revAt, w.rev2 == null ? -1e9 : w.rev2), more = () => { const k = pt.tof >= 2 ? 2 : 4; return `sugammadex ${k} mg/kg: ${r10(k * wt)} mg.`; }, roc = pt.Ce.succinylcholine < 0.1, neo = pt.given.some(x => x.drug === 'neostigmine' && x.t >= w.pt0) && !pt.given.some(x => x.drug === 'sugammadex' && x.t >= w.pt0), slow = neo ? 1320 : 240;
   if (w.outAt != null && !S.intubated) {
     if (!S.maskOn && !S.lma) return H('patient', 'Mask on. 100% oxygen.', '', 'mask', 'head');
     if (pt.block > 0.15 && roc && sim.t - lastRev > 150) return H('drugs', `Still weak. Give ${more()}`, 'Support the airway while it works.');
@@ -144,20 +144,20 @@ function wakeHint(H) {
     return H(null, 'Watch the chest and the CO2 trace.', '');
   }
   if (sim.mode === 'bag' && pt.drive < 0.3) return H('machine', 'Not breathing alone yet. Machine: Bag → Vent.', '');
-  if (!has('d_ondansetron')) return H('drugs', 'Ondansetron 4 mg for nausea.', 'Given near the end so it is still working in recovery.');
+  if (!pt.given.some(x => x.drug === 'ondansetron' && x.t >= w.pt0)) return H('drugs', 'Ondansetron 4 mg for nausea.', 'Given near the end so it is still working in recovery.');
   if (w.revAt == null) {
     if (w.tofAt == null) return H('patient', 'Twitch check before you reverse.', 'The count decides the drug and the dose.', 'tof');
     const n = w.tof.n, tw = `${n} twitch${n === 1 ? '' : 'es'}`; return n >= 2 ? H('drugs', `${tw}. Sugammadex 2 mg/kg: ${r10(2 * wt)} mg.`, 'Neostigmine with glycopyrrolate also works from 2 twitches, but takes 10 minutes or more.') : H('drugs', `${tw}: deep block. Sugammadex 4 mg/kg: ${r10(4 * wt)} mg.`, 'Neostigmine cannot reverse a block this deep. Dose sugammadex on actual weight.');
   }
-  if (pt.block >= 0.5) return sim.t - lastRev > 240 ? H('drugs', `Block is still there. Give ${more()}`, '') : H(null, 'Reversal is working. It takes a minute.', 'Keep the agent on until the block lifts. Awake and paralysed is the thing to avoid.');
+  if (pt.block >= 0.5) return sim.t - lastRev > slow ? H('drugs', `Block is still there. Give ${more()}`, '') : H(null, neo ? `Neostigmine is working. It takes 10 to 20 minutes. Ratio now ${Math.round(pt.tofRatio * 100)}%.` : 'Reversal is working. It takes a minute.', 'Keep the agent on until the block lifts. Awake and paralysed is the thing to avoid.');
   if (sim.vapDial > 0) return H('machine', 'Sevoflurane off.', 'The block has lifted, so it is safe to let the agent go.');
   if (sim.o2Flow < 8) return H('machine', 'Oxygen up to 10 L/min.', 'High flow washes the agent out faster.');
   if (sim.airFlow > 0.05) return H('machine', 'Air off: 100% oxygen.', '');
   if (!has('suctionMouth')) return H('patient', 'Suction the mouth.', 'What pools above the cuff falls onto the cords when the tube comes out.', 'suck', 'head');
   if (!(w.tof && w.tof.r >= 0.9 && w.tof.t >= w.revAt)) {
     if (pt.tofRatio >= 0.9) return H('patient', 'Twitch check: confirm a ratio of 0.9.', 'Four twitches by eye can still hide a weak patient.', 'tof');
-    if (sim.t - lastRev > 240) return H('drugs', `Block is still there. Give ${more()}`, '');
-    return H(null, 'Reversal is working. It takes a minute.', 'Wait for the ratio before you let the patient wake.');
+    if (sim.t - lastRev > slow) return H('drugs', `Block is still there. Give ${more()}`, '');
+    return H(null, neo ? `Neostigmine is working. It takes 10 to 20 minutes. Ratio now ${Math.round(pt.tofRatio * 100)}%.` : 'Reversal is working. It takes a minute.', 'Wait for the ratio before you let the patient wake.');
   }
   if (sim.mode === 'vent') {
     if (sim.apl > 2) return H('machine', 'APL valve open (0).', `So ${he} can breathe out freely on the bag.`);
@@ -175,10 +175,10 @@ function wakeHint(H) {
 function onBreath(vol) {
   if (sim.airway === 'none') return;
   S.lastBreathT = sim.t;
-  if (sim.airway === 'mask' && S.pt.drive < 0.05 && !S.pt.conscious && vol > 0.2) { S.mvBreaths++; if (S.mvBreaths >= 2 && mark('mv')) say('Chest rises and the capnograph shows CO2: you can ventilate this patient.', 'good'); }
+  if (sim.airway === 'mask' && S.pt.drive < 0.05 && !S.pt.conscious && vol > 0.2) { S.mvBreaths++; if (S.mvBreaths >= 2 && mark('mv') && !(S.rsi && sim.spo2 >= 93)) say('Chest rises and the capnograph shows CO2: you can ventilate this patient.', 'good'); }
   if (sim.airway === 'ett') S.tubeBreaths++;
   if (S.rsi && !S.quiet && sim.airway === 'mask' && has('d_propofol') && !S.pt.conscious && S.pt.drive < 0.05 && vol > 0.2 && !has('intubAttempt')) {   // squeezing the bag over a full stomach
-    if (sim.spo2 < 93) S.rsiRescue = true; else { S.rsiBag = (S.rsiBag || 0) + 1; if (S.rsiBag === 1) say('Full stomach: every mask breath pushes gas into it. Hands off the bag unless the saturation falls.', 'bad'); if (S.rsiBag === 3 && mark('regurg')) say('Stomach contents well up into the mouth. Suction, then get the tube in.', 'bad'); } }
+    if (sim.spo2 < 93) S.rsiRescue = true; else { S.rsiBag = (S.rsiBag || 0) + 1; if (S.rsiBag === 1) say('Full stomach: every mask breath pushes gas into it. Hands off the bag unless the saturation falls.', 'bad'); if (S.rsiBag === 3 && mark('regurg')) say('Stomach contents well up into the mouth. Stop bagging and get the tube in.', 'bad'); } }
   if (S.wake && sim.mode === 'bag' && !sim.squeeze && S.pt.drive > 0.3) { S.wake.spN = (S.wake.spN || 0) + 1; S.wake.spT = sim.t; }
   if (sim.airway === 'mask' && vol > 0.2 && S.comp && S.comp.id === 'eso' && S.comp.endAt != null) S.comp.reox = true;
 }
@@ -194,8 +194,8 @@ function tick(dt) {
   if (S.flags.cuff1 && sim.t > S.flags.cuff1 + 4 && pt.conscious) { S.flags.cuff1 = 0; say('Cuff set to cycle every minute for induction.'); }
   if (S.maskOn && (sim.m.eto2 || 0) >= 85 && sim.t - S.lastBreathT < 15 && mark('preox')) say('End-tidal O2 is above 85%. The lungs are full of oxygen.', 'good');
   if (pt.macFrac >= 0.5) mark('volatile');
-  if (pt.fascT > 0 && !S.flags.fasc) { S.flags.fasc = true; say('Fasciculations ripple from the face down to the feet.'); }
-  if (pt.block > 0.5 && pt.conscious && !S.flags.awake) { S.flags.awake = true; pt.stim = Math.max(pt.stim, 0.9); say('Heart rate and pressure are climbing. The patient is paralysed but not asleep.', 'bad'); }
+  if (pt.fascT > 0 && pt.Ce.succinylcholine > 0.12 && !S.flags.fasc) { S.flags.fasc = true; say('Fasciculations ripple from the face down to the feet.'); }
+  if (pt.block > 0.5 && pt.conscious && pt.hypAhead < 1 && !S.flags.awake) { S.flags.awake = true; pt.stim = Math.max(pt.stim, 0.9); say('Heart rate and pressure are climbing. The patient is paralysed but not asleep.', 'bad'); }
   if (S.intubated === 'ett' && sim.mode === 'vent' && mark('vent')) { S.incisionAt = sim.t + 150; say("Surgeon: 'Prepping now. Incision in about two minutes. Antibiotic in?'"); }
   if (S.incisionAt && sim.t >= S.incisionAt && mark('incision')) { pt.surg = 0.4; S.endAt = sim.t + 100; S.snap.abxBeforeIncision = has('d_cefazolin'); say("Surgeon: 'Incision.'"); }
   if (S.opts.fault && has('vent') && !S.fault && sim.t > S.ev.vent + 60) { const pool = FAULTS.filter(f => !['o2sensor', 'ett', 'crossover'].includes(f.id)); const f = pool[Math.floor(Math.random() * pool.length)]; f.apply(sim); S.fault = { f, t0: sim.t }; }
@@ -203,8 +203,8 @@ function tick(dt) {
   if (S.busy && sim.t >= S.busy.t0 + S.busy.dur) { const done = S.busy.done; S.busy = null; $('busy').hidden = true; done(); refresh(); }
   if (S.mouthT > 0 && sim.t > S.mouthT) S.mouthT = -9;
   if (sim.arrested && !S.over) { say('Cardiac arrest from hypoxia.', 'bad'); finish(); }
-  const faultHold = S.fault && S.fault.fixedAt == null && sim.t < S.fault.t0 + 240;
-  if (S.endAt && sim.t >= S.endAt && !faultHold && !S.over) { if (S.opts.full && !S.wake && S.intubated === 'ett' && has('incision') && sim.mode === 'vent') toWake(); else finish(); }
+  const faultHold = S.fault && S.fault.fixedAt == null && sim.t < S.fault.t0 + 240; if (S.intubated && sim.mode === 'vent' && !(S.fault && sim.t >= S.fault.t0 && S.fault.fixedAt == null) && sim.m.etco2 != null) S.lastVent = { tv: sim.tv, peep: sim.peep, etco2: sim.m.etco2 };
+  if (S.endAt && sim.t >= S.endAt && !faultHold && !S.over) { const long = S.opts.full && !S.wake && S.intubated === 'ett' && has('incision'); if (long && sim.mode === 'vent' && !(S.fault && S.fault.fixedAt == null)) toWake(); else { if (long) S.log.push({ t: sim.t, text: 'Wake-up skipped: the patient was not settled on the ventilator at the end of surgery.' }); finish(); } }
 }
 
 // ---------------------------------------------------------------- actions
@@ -218,8 +218,9 @@ function startLaryng(auto) {
   S.attempts++; mark('intubAttempt'); S.snap.tofAtAttempt = S.snap.tofAtAttempt == null ? pt.tof : S.snap.tofAtAttempt; S.maskOn = false; S.lma = false; S.jaw = false; pt.stim = 1; sim.squeeze = false; S.autoBag = false;
   const c = S.comp, eso = !!(c && c.id === 'eso' && c.t0 == null), poor = !!(S.def.ramp && !S.ramped);
   S.laryng = { t0: sim.t, auto: !!auto, phase: 'in', lift: 0, view: 0, max: poor ? 0.3 : eso ? 0.56 : 1, eso, poor, passT: null, res: null };
-  if (!auto) { S.speed = 1; document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', b.dataset.s === '1')); }
+  if (!auto) realTime();
 }
+function realTime() { if (!S || S.fromScript || S.mode === 'demo') return; S.speed = 1; document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', b.dataset.s === '1')); }
 function stepLaryng(dt) {
   const L = S.laryng, t = sim.t - L.t0;
   if (L.phase === 'in' && t >= 2.2) L.phase = 'view';
@@ -256,7 +257,7 @@ function stepListen() {
 const A = {
   chart() { mark('chart'); },
   id() { mark('id'); speak(`“${S.def.name}. ${S.def.dob}.”`); say('Name and date of birth match the band.', 'good'); },
-  allergy() { const d = S.def; mark('allergy'); speak(`“${/^No known/.test(d.allergies) ? 'No allergies' : 'I’m allergic to ' + d.allergies.toLowerCase().replace(/\s*\(.*\)/, '')}. It’s my gallbladder today. ${d.npo.replace(/^Solids (\d+) h ago, water (\d+) h ago$/, 'I ate $1 hours ago and had water $2 hours ago')}.”`); },
+  allergy() { const d = S.def; mark('allergy'); speak(`“${/^No known/.test(d.allergies) ? 'No allergies' : 'I’m allergic to ' + d.allergies.toLowerCase().replace(/\s*\(.*\)/, '')}. ${/append/i.test(d.proc) ? 'They say it’s my appendix' : 'It’s my gallbladder today'}. ${d.npo.replace(/^Solids (\d+) h ago, water (\d+) h ago$/, 'I ate $1 hours ago and had water $2 hours ago').replace(/^Full meal (\d+) h ago, has vomited twice since$/, 'I had a full meal $1 hours ago and I’ve been sick twice since')}.”`); },
   airwayExam() { mark('airwayExam'); S.mouthT = sim.t + 3; speak('“Open wide and stick out your tongue.”', true); say(S.def.airway.replace(/^(.)/, c => c.toUpperCase()) + '.'); },
   iv() { mark('iv'); say('IV flushes easily. No swelling, no pain.', 'good'); },
   position() { mark('position'); S.ramped = true; say(S.def.ramp ? 'Ramped: ear level with the sternal notch.' : 'Head on the pillow, sniffing position.', 'good'); },
@@ -300,7 +301,7 @@ const A = {
     if (amount > rg.hi * 2) S.bigDose.push({ drug, amount });
     if (mark('d_' + drug)) S.snap['first_' + drug] = { amount, eto2: sim.m.eto2 || sim.lung.o2 * 100, monitors: has('monitors'), mv: has('mv'), loc: has('locCheck'), mask: S.maskOn };
     if (S.wake && (drug === 'sugammadex' || drug === 'neostigmine')) { const w = S.wake; if (w.revAt == null) { w.revAt = sim.t; w.nRev = S.pt.tof; } else w.rev2 = sim.t; }
-    S.pt.give(drug, amount); sfx.push(); say(`${d.name} ${amount} ${d.unit} given (${r1(amount / d.conc)} mL).`);
+    S.pt.give(drug, amount); if (drug === 'propofol' && S.rsi) realTime(); sfx.push(); say(`${d.name} ${amount} ${d.unit} given (${r1(amount / d.conc)} mL).`);
     if (drug === 'propofol' && S.mon.cuff && S.pt.nibp.interval > 60) { S.pt.nibp.interval = 60; S.flags.cuff1 = sim.t; }
   },
 };
@@ -311,7 +312,7 @@ function pullTube() {
     suction: has('suctionMouth'), cuffDown: !S.cuff, vap: sim.vapDial, o2: sim.o2Flow, fio2: sim.m.fio2 || 0, mac: pt.macFrac };
   w.outAt = sim.t; w.outPt = pt.t; S.intubated = null; S.cuff = false; S.secured = false; S.heard = {}; S.steth = null; S.maskOn = true; S.jaw = false; sim.mode = 'bag'; sim.apl = Math.min(sim.apl, 5); mark('extub'); sfx.air();
   if (!w.snap.cuffDown) say('The cuff was still up as it came through the cords.', 'bad');
-  if (stage2) { S.comp = { id: 'spasm', t0: sim.t, ptT0: pt.t, active: true, endAt: null, wake: true }; mark('spasm'); say('Tube out. A crow, then silence: the cords have clamped shut. No air is moving.', 'bad'); }
+  if (stage2) { if (S.comp && S.comp.t0 != null) S.compDone = { comp: S.comp, items: score().items.filter(i => /^(Laryngospasm|Difficult mask ventilation|Esophageal intubation):/.test(i.label)) }; for (const k of ['help', 'cpap', 'larson', 'spasm']) delete S.ev[k]; S.comp = { id: 'spasm', t0: sim.t, ptT0: pt.t, active: true, endAt: null, wake: true }; mark('spasm'); realTime(); say('Tube out. A crow, then silence: the cords have clamped shut. No air is moving.', 'bad'); }
   else if (!pt.conscious) say(`Tube out, but ${m ? 'he' : 'she'} is still deep: no reflexes, barely breathing. Hold the airway open.`, 'bad');
   else say(pt.block > 0.15 ? 'Tube out. Mask on.' : `Tube out. ${m ? 'He' : 'She'} coughs, then takes a deep breath. Mask on.`, pt.block > 0.15 ? '' : 'good');
   setPview('head');
@@ -388,7 +389,7 @@ function glow(h, atM) {
     else if (S.station === 'patient') { const m = $('more');
       if (m) add(m.querySelector(`[data-a="${/tube out/.test(h.t) ? 'extubate' : /cricoid/.test(h.t) ? 'cricoid' : /jaw thrust/.test(h.t) ? 'larson' : /supraglottic/.test(h.t) ? 'lma' : h.spot}"]`));
       else { const b = h.spot && q(`#tray [data-k="${h.spot}"]`); if (b) add(b); else if (!q('.spot.next') && h.v && h.v !== S.pview) add(q('#tray [data-k="view"]')); } }
-    if ((h.spot === 'o2' || /Twitch check until|Wait for the eyes|Watch for regular|needs a few seconds|[Tt]akes a minute|^Stable\./.test(h.t)) && S.speed < 4) add(q('#speed button[data-s="4"]'));
+    if ((h.spot === 'o2' || /Twitch check until|Wait for the eyes|Watch for regular|needs a few seconds|[Tt]akes a minute|is working\. It takes|^Stable\./.test(h.t)) && S.speed < 4) add(q('#speed button[data-s="4"]'));
   }
   if (L && !L.auto && L.phase === 'view' && S.mode === 'guided') { if (S.pt.tof > 1 && L.lift > 0.3 || L.poor && L.lift >= 0.98) add($('stopBtn')); else if (L.view >= 0.72 || (L.eso && L.lift >= 0.98)) add($('passBtn')); }
   for (const n of glowing) if (!want.has(n)) { n.classList.remove('glow'); glowing.delete(n); }
@@ -651,6 +652,7 @@ function hint() {
     if (!nmb) return H('drugs', 'Give rocuronium.', 'Or succinylcholine.');
     const lastN = Math.max(-1, ...pt.given.filter(x => x.drug === 'rocuronium' || x.drug === 'succinylcholine').map(x => x.t));
     if (nmb && pt.tof === 4 && pt.t - lastN > 200) return H('drugs', 'Four twitches: no paralytic working. Rocuronium 0.6–1.2 mg/kg.', '');
+    if (S.rsi && sim.spo2 < 93 && (pt.tof > 0 || !has('tof0'))) { const why = 'The saturation is falling: gentle breaths now matter more than the full stomach.'; if (sim.apl < 12) return H('machine', 'Saturation falling. Machine: APL valve to 20.', why); if (!S.jaw) return H('patient', 'Lift the jaw.', why, 'jaw', 'head'); if (sim.spo2 < 90) return H('patient', 'Gentle breaths on the bag until the saturation recovers.', why, 'squeeze', 'head'); }
     if (pt.tof > 0 || !has('tof0')) return H('patient', `${S.rsi && sim.spo2 >= 93 ? 'Hands off the bag' : 'Keep bagging'}. Twitch check until 0 of 4.${S.tofSeen ? ' Last: ' + S.tofSeen.n + '.' : ''}`, 'Intubating before full relaxation risks coughing, trauma and a failed attempt. 4× speeds this up.', 'tof');
     if (!S.maskOn && S.failed) return H('patient', 'Mask back on. Ventilate before you try again.', '', 'mask', 'head');
     return H('patient', 'Intubate.', '', 'intubate', 'head');
@@ -713,17 +715,19 @@ function drawScreens(gm, gp, w, h) {
 }
 
 // ---------------------------------------------------------------- scoring
-const maintSnap = () => ({ onVent: !!S.intubated && sim.mode === 'vent', tv: sim.tv, peep: sim.peep, etco2: sim.m.etco2, mac: S.pt.macFrac, awareT: S.pt.awareT, fgf: sim.o2Flow + sim.airFlow + sim.n2oFlow, fio2: sim.m.fio2 });
+const maintSnap = () => { const on = !!S.intubated && sim.mode === 'vent', v = on ? null : S.lastVent; return { onVent: on || !!v, tv: v ? v.tv : sim.tv, peep: v ? v.peep : sim.peep, etco2: v ? v.etco2 : sim.m.etco2, mac: S.pt.macFrac, awareT: S.pt.awareT, fgf: sim.o2Flow + sim.airFlow + sim.n2oFlow, fio2: sim.m.fio2 }; };
 // An hour of surgery in one step: induction drugs gone, some opioid left, the paralytic partly worn off (how far depends on the patient).
 function hourLater() { const pt = S.pt, d = S.def; pt.pending.length = 0; for (const k in pt.A) pt.A[k] = pt.Ce[k] = 0; pt.A.fentanyl = pt.Ce.fentanyl = 0.4; pt.A.rocuronium = pt.Ce.rocuronium = d.id === 'ortiz' ? 0.72 : d.id === 'whitfield' ? 0.42 : 0.455; pt.sugCap = 0; pt.stim = 0; sim.body.agent = Math.max(sim.body.agent, sim.lung.agent * 0.87); }
-function toWake() { S.snap.maint = maintSnap(); S.endAt = null; hourLater(); S.pt.nibp.interval = 150; S.wake = { t0: sim.t, pt0: S.pt.t, n0: null }; S.log.push({ t: sim.t, text: 'One hour of surgery later.' }); say(`An hour later. Surgeon: 'Last stitches going in. Start waking ${S.def.sex === 'M' ? 'him' : 'her'} up.'`); refresh(); }
+const compId = () => S.compDone ? S.compDone.comp.id : S.comp && !S.comp.wake ? S.comp.id : null;
+function toWake() { S.snap.maint = maintSnap(); S.endAt = null; hourLater(); if (S.comp && S.comp.t0 == null) S.comp = null; S.tofSeen = null; S.pt.nibp.interval = 150; S.wake = { t0: sim.t, pt0: S.pt.t, n0: null }; S.log.push({ t: sim.t, text: 'One hour of surgery later. Rocuronium was topped up during the case; the last dose was 25 minutes ago.' }); say(`An hour later. Rocuronium was topped up during surgery. Surgeon: 'Last stitches going in. Start waking ${S.def.sex === 'M' ? 'him' : 'her'} up.'`); refresh(); }
 function score() {
   const e = S.ev, pt = S.pt, d = S.def, items = [], t = k => e[k], firstDrug = Math.min(...['d_midazolam', 'd_fentanyl', 'd_lidocaine', 'd_propofol'].map(k => e[k] == null ? Infinity : e[k]));
   const before = (a, bT) => e[a] != null && e[a] <= bT; const prop = S.snap.first_propofol, tN = Math.min(e.d_rocuronium == null ? Infinity : e.d_rocuronium, e.d_succinylcholine == null ? Infinity : e.d_succinylcholine);
   const add = (label, pts, got, note, crit) => items.push({ label, pts, got: clamp(got, 0, pts), note: got >= pts ? '' : note, crit: !!crit && got <= 0 });
   const c = S.comp, sLo = range('succinylcholine').lo * 0.97;
-  const rescue = x => c && c.id === 'spasm' && c.ptT0 != null && x.t >= c.ptT0 && x.t <= (c.ptEnd == null ? Infinity : c.ptEnd) && (x.drug === 'propofol' || (x.drug === 'succinylcholine' && x.amount < sLo));
-  const doseItem = (drug, label, pts, needed) => { const g = pt.given.filter(x => x.drug === drug && !rescue(x)); if (!g.length) return add(label, pts, 0, needed ? 'Not given.' : 'Not given (optional, but usual).', false); const rg = range(drug), dr = DRUGS[drug], first = g[0].amount, tot = g.reduce((a, x) => a + x.amount, 0), ok = first >= rg.lo * 0.97 && tot <= rg.hi * 1.03;
+  const c0 = S.compDone ? S.compDone.comp : null, inSpasm = (k, x) => k && k.id === 'spasm' && k.ptT0 != null && x.t >= k.ptT0 && x.t <= (k.ptEnd == null ? Infinity : k.ptEnd);
+  const rescue = x => (inSpasm(c, x) || inSpasm(c0, x)) && (x.drug === 'propofol' || (x.drug === 'succinylcholine' && x.amount < sLo));
+  const doseItem = (drug, label, pts, needed) => { const wk = S.wake && !S.drill && !['sugammadex', 'neostigmine', 'glycopyrrolate', 'ondansetron'].includes(drug) ? S.wake.pt0 : Infinity, g = pt.given.filter(x => x.drug === drug && !rescue(x) && x.t < wk); if (!g.length) return add(label, pts, 0, needed ? 'Not given.' : 'Not given (optional, but usual).', false); const rg = range(drug), dr = DRUGS[drug], first = g[0].amount, tot = g.reduce((a, x) => a + x.amount, 0), ok = first >= rg.lo * 0.97 && tot <= rg.hi * 1.03;
     add(label, pts, ok ? pts : pts * 0.4, `You gave ${tot} ${dr.unit}${g.length > 1 ? ' in ' + g.length + ' doses' : ''}. Expected ${Math.round(rg.lo * 10) / 10}–${Math.round(rg.hi * 10) / 10} ${dr.unit}` + (rg.perKg ? ` (${rg.r[0]}–${rg.r[1]} ${dr.unit}/kg × ${Math.round(rg.w)} kg${pt.obese ? ' dosing weight' : ''}).` : '.')); };
   add('Read the chart first', 2, before('chart', firstDrug) ? 2 : 0, 'Open the chart before you give anything.');
   add('Identified the patient against the ID band', 4, before('id', firstDrug) ? 4 : 0, 'Check name and date of birth before any drug.', true);
@@ -739,7 +743,7 @@ function score() {
   if (has('d_fentanyl') && has('d_propofol') && e.d_fentanyl > e.d_propofol) items[items.length - 1].note += ' Give it before the propofol so it is working by laryngoscopy.';
   doseItem('propofol', 'Induction dose (propofol)', 7, true); if (!has('d_propofol')) items[items.length - 1].crit = true;
   add('Checked the patient was asleep; eyes taped', 3, ((S.rsi ? has('locCheck') : before('locCheck', tN)) ? 2 : 0) + (has('tape') ? 1 : 0), S.rsi ? 'Confirm loss of response before you reach for the scope, and protect the eyes.' : 'Confirm loss of response before the paralytic, and protect the eyes.');
-  const nmbRescue = c && c.id === 'spasm' && c.t0 != null && tN !== Infinity && tN >= c.t0 && tN <= (c.endAt == null ? Infinity : c.endAt) + 1;
+  const nmbR = k => k && k.id === 'spasm' && k.t0 != null && tN !== Infinity && tN >= k.t0 && tN <= (k.endAt == null ? Infinity : k.endAt) + 1, nmbRescue = nmbR(c) || nmbR(c0);
   if (S.rsi) { const gap = tN === Infinity || e.d_propofol == null ? null : tN - e.d_propofol;
     add('Rapid sequence: paralytic straight after the induction agent', 8, gap == null ? 0 : gap < -5 ? 0 : gap <= 30 ? 8 : gap <= 60 ? 5 : 2, gap == null ? 'No paralytic was given.' : gap < -5 ? 'The paralytic went in before the induction agent: paralysed while awake.' : `The paralytic followed the propofol by ${Math.round(gap)} s. In a rapid sequence it goes in at once.`, gap == null || gap < -5);
     add('Rapid sequence: no mask breaths on a full stomach', 6, !S.rsiBag ? 6 : S.rsiBag < 3 ? 2 : 0, `You gave ${S.rsiBag || 0} mask breath${S.rsiBag === 1 ? '' : 's'} with the saturation still safe. Gentle breaths are for a falling saturation only.` + (has('regurg') ? ' The stomach emptied into the mouth.' : ''));
@@ -774,6 +778,7 @@ function score() {
       add('Esophageal intubation: re-oxygenated by mask before the second attempt', 3, c.reox ? 3 : 0, 'Ventilate with 100% oxygen between attempts. Do not go straight back in.');
     }
   }
+  if (S.compDone) for (const i of S.compDone.items) items.push({ ...i, label: c && c.id === c0.id ? i.label.replace(':', ' (at induction):') : i.label });
   if (S.wake) { const w = S.wake, x = w.snap, m = d.sex === 'M', sum = (k, all) => pt.given.filter(v => v.drug === k && v.t >= w.pt0 && (all || w.outPt == null || v.t <= w.outPt)).reduce((s, v) => s + v.amount, 0), sug = sum('sugammadex'), neo = sum('neostigmine'), gly = sum('glycopyrrolate'), n0 = w.nRev == null ? w.n0 : w.nRev, need = n0 >= 2 ? 2 : 4, late = sum('sugammadex', 1) + sum('neostigmine', 1) > 0;
     add('Emergence: antiemetic before the end', 2, sum('ondansetron') >= 4 ? 2 : 0, 'Ondansetron 4 mg near the end of the case.');
     add('Emergence: twitch check before reversal', 3, w.tofAt != null && (w.revAt == null || w.tofAt <= w.revAt) ? 3 : 0, 'The twitch count decides which reversal drug works, and how much.');
@@ -822,7 +827,7 @@ function finish() {
   PF.track(S.drill ? 'drill_finish' : 'case_finish', { drill: S.drill ? S.drill.id : null, patient: S.def.id, mode: S.mode, comp: S.comp ? S.comp.id : null, pct: r.pct, pass: r.pass, sec: Math.round(sim.t) });
   if (graded) {
     const note = $('savedNote'), def = S.def, shown = where => { if (S.def !== def || !S.over || !$('savedNote')) return; if (where === 'account') note.innerHTML = 'Saved to your account. <a href="progress.html">See your progress</a>'; else if (PF.currentUser()) note.textContent = 'Saved on this device. It will be copied to your account when the connection is back.'; else { note.innerHTML = 'Saved on this device only. <button id="keepBtn" class="primary">Create a free account to keep it</button> <a href="progress.html">See your progress</a>'; $('keepBtn').onclick = () => PF.openAccount('signup'); } };
-    PF.saveAttempt({ patient: def.id, mode: S.mode, comp: S.comp ? S.comp.id : null, fault: !!(S.opts && S.opts.fault), machine: S.opts && S.opts.machine, pct: r.pct, letter: r.letter, passed: r.pass, case_seconds: sim.t, min_spo2: S.minSpo2, items: r.items }).then(res => { shown(res.where); if (res.where !== 'account') { const off = PF.onAuth(u => { if (!u) return; off(); shown(PF.isSynced(res.id) ? 'account' : 'device'); }); } }).catch(() => {});
+    PF.saveAttempt({ patient: (S.opts && S.opts.full && S.wake && !S.drill ? 'long:' : '') + def.id, mode: S.mode, comp: compId(), fault: !!(S.opts && S.opts.fault), machine: S.opts && S.opts.machine, pct: r.pct, letter: r.letter, passed: r.pass, case_seconds: sim.t, min_spo2: S.minSpo2, items: r.items }).then(res => { shown(res.where); if (res.where !== 'account') { const off = PF.onAuth(u => { if (!u) return; off(); shown(PF.isSynced(res.id) ? 'account' : 'device'); }); } }).catch(() => {});
   }
 }
 
