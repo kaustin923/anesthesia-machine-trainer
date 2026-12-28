@@ -10,7 +10,7 @@ export async function follow(pid = 'reed', comp = 'none', maxSec = 240) {
   const machine = t => { const ibw = pt.ibw;
     if (/Bag → Vent/.test(t)) Object.assign(sim, { mode: 'vent', tv: Math.round(7 * ibw / 10) / 100, peep: 5 }); else if (/^Ventilator/.test(t)) Object.assign(sim, { tv: Math.round(7 * ibw / 10) / 100, peep: 5 });
     else if (/APL/.test(t)) { sim.apl = 20; if (/oxygen 10/.test(t)) sim.o2Flow = 10; } else if (/Sevoflurane/.test(t)) sim.vapDial = 2.5; else if (/Raise the rate/.test(t)) sim.rr += 2;
-    else if (/Fresh gas/.test(t)) { sim.o2Flow = 1; sim.airFlow = 1; sim.n2oFlow = 0; } else if (/xygen/.test(t)) sim.o2Flow = 10; else return false; return true; };
+    else if (/Fresh gas/.test(t)) { sim.o2Flow = 1; sim.n2oFlow = 0; } else if (/Add air/.test(t)) sim.airFlow = 1; else if (/xygen/.test(t)) sim.o2Flow = 10; else return false; return true; };
   let last = '', same = 0; const t0 = performance.now();
   while (!S.over && performance.now() - t0 < maxSec * 1000) {
     await zz(300); const h = app.hint(), atM = document.body.classList.contains('at-machine'), L = S.laryng;

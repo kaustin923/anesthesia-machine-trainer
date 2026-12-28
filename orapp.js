@@ -48,6 +48,8 @@ const COMPS = {
 let S = null, room = null, token = 0, ui = {};
 const pick = { pt: PATIENTS[0], mode: 'guided' };
 let sim = null;
+// iOS can leave the page shifted up after the keyboard closes: put it back.
+document.addEventListener('focusout', e => { if (e.target && e.target.tagName === 'INPUT') setTimeout(() => { const a = document.activeElement; if (!a || a.tagName !== 'INPUT') window.scrollTo(0, 0); }, 120); });
 window.__or = { get sim() { return sim; }, get speed() { return S ? S.speed : 1; }, want: null };
 
 function range(drug) { const d = DRUGS[drug], r = RANGE[drug](S.def); const w = d.perKg ? S.pt.doseWt(drug) : 1; return { lo: r[0] * w, hi: r[1] * w, perKg: d.perKg, r, w }; }
@@ -225,7 +227,7 @@ const A = {
     const d = DRUGS[drug], rg = range(drug); if (!(amount > 0)) return;
     if (amount > rg.hi * 2) S.bigDose.push({ drug, amount });
     if (mark('d_' + drug)) S.snap['first_' + drug] = { amount, eto2: sim.m.eto2 || sim.lung.o2 * 100, monitors: has('monitors'), mv: has('mv'), loc: has('locCheck'), mask: S.maskOn };
-    S.pt.give(drug, amount); sfx.push(); say(`${d.name} ${amount} ${d.unit} in (${r1(amount / d.conc)} mL).`);
+    S.pt.give(drug, amount); sfx.push(); say(`${d.name} ${amount} ${d.unit} given (${r1(amount / d.conc)} mL).`);
     if (drug === 'propofol' && S.mon.cuff && S.pt.nibp.interval > 60) { S.pt.nibp.interval = 60; S.flags.cuff1 = sim.t; }
   },
 };
@@ -524,7 +526,7 @@ function hint() {
     if (!S.intubated && c.endAt != null && !c.reox && !has('intub')) return H('patient', 'Mask ventilate until CO2 returns, then try again.', 'Re-oxygenate between attempts.', 'squeeze');
   }
   if (has('monitors') && pt.nibp.map != null && pt.nibp.map < 65 && pt.Ce.phenylephrine < 30 && pt.Ce.ephedrine < 3) return H('drugs', 'Pressure is low. Phenylephrine 50–100 mcg.', 'A mean under 65 starves the heart, brain and kidneys. Ephedrine 5–10 mg also works.');
-  { const h = S.hold; if (h) return H('airway', h.id === 'scope' ? (h.step === 2 ? 'Dim light. Swap the handle.' : 'Snap the blade open and look at the light.') : h.id === 'yank' ? 'Hold your thumb over the tip. Watch the gauge.' : h.step < 2 ? 'Inflate the cuff and check it holds.' : 'Deflate it and load the stylet.', ''); }
+  { const h = S.hold, k = h && (h.id === 'scope' ? 'scope' : h.id === 'yank' ? 'suction' : 'tubeReady'); if (h) return H('airway', has(k) && h.step ? 'Checked. Back on the cart.' : h.id === 'scope' ? (h.step === 2 ? 'Dim light. Swap the handle.' : h.step === 3 ? 'Fresh handle going on.' : h.step === 1 ? 'Look at the bulb.' : 'Snap the blade open and look at the light.') : h.id === 'yank' ? 'Hold your thumb over the tip. Watch the gauge.' : h.step === 0 ? 'Inflate the cuff and check it holds.' : h.step === 1 ? 'Watch the cuff fill.' : h.step === 2 ? 'Deflate it and load the stylet.' : 'Stylet going in.', ''); }
   if (!has('chart')) return H('chart', 'Read the chart.', 'Weight, allergies and the airway exam drive every dose.');
   if (!has('suction') || !has('scope') || !has('tubeReady')) {
     const h = null, why = 'You cannot go looking for equipment once the patient stops breathing.';
@@ -568,6 +570,7 @@ function hint() {
   if (!has('volatile')) return sim.vapDial >= 1.5 && sim.mode === 'vent' ? H(null, `Sevoflurane is on. It takes a minute to build (MAC ${(pt.macFrac || 0).toFixed(1)}).`, 'Aim for about 1 MAC. Raising fresh gas flow gets you there faster.') : H('machine', 'Sevoflurane on, about 2%.', 'The propofol is wearing off. A paralysed patient with no anesthetic is aware.');
   if (!has('d_cefazolin') && !has('incision')) return H('drugs', 'Antibiotic before incision: cefazolin.', '');
   if (fgf > 3.05) return H('machine', 'Fresh gas down to 2 L/min, with some air.', 'Saves agent and heat. Air helps prevent absorption atelectasis.');
+  if (sim.airFlow < 0.45 && (sim.m.fio2 || 100) >= 90 && !has('incision')) return H('machine', 'Add air: 1 L/min.', 'A lower oxygen percent helps prevent absorption atelectasis.');
   return H(null, has('incision') ? 'Stable. Watch the monitor.' : 'Stable. Incision is coming.', '');
 }
 
@@ -862,7 +865,7 @@ function frame(ts) {
       uiT = ts; hud.draw(); $('clock').textContent = fmtT(sim.t);
       const h = S.mode === 'guided' ? hint() : null, hk = h ? h.t + '|' + h.st + '|' + S.station : ''; ui.hint = h;
       if (hk !== ui.hintKey) { ui.hintKey = hk; $('why').hidden = true; const hb = $('hint'); { const ph = $('phint'); ph.hidden = !h; ph.textContent = h ? (h.st && h.st !== S.station ? 'Next: ' + h.t.replace(/^Machine: /, '').replace(/^(.)/, c => c.toLowerCase()) : h.t) : ''; } hb.innerHTML = ''; if (h) { hb.appendChild(el('span', '', h.t)); if (h.st && h.st !== S.station) hb.appendChild(el('span', 'go', STN[h.st].replace(/^Anesthesia /, '').replace(/^(.)/, c => c.toUpperCase()) + ' ›')); else if (h.why) hb.appendChild(el('span', 'q', '?')); } }
-      { const t = h && h.st === 'machine' ? h.t : '', tvk = sim.tv * 1000 / S.pt.ibw; window.__or.wantVal = !t ? null : /xygen (up to )?10/.test(t) && sim.o2Flow < 8 ? 10 : /APL/.test(t) ? 20 : /Sevoflurane/.test(t) ? 2 : /Fresh gas/.test(t) ? 1 : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? Math.round(7 * S.pt.ibw / 25) * 25 : 5) : /Raise the rate/.test(t) ? Math.min(20, Math.max(sim.rr + 1, Math.ceil(sim.rr * sim.m.etco2 / 42))) : null; window.__or.want = !t ? null : /xygen 10/.test(t) && sim.apl >= 10 ? 'o2Flow' : /APL/.test(t) ? 'apl' : /Bag → Vent/.test(t) ? 'mode' : /Sevoflurane/.test(t) ? 'vapDial' : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? 'tv' : 'peep') : /Raise the rate/.test(t) ? 'rr' : /xygen|Fresh gas/.test(t) ? 'o2Flow' : null; }
+      { const t = h && h.st === 'machine' ? h.t : '', tvk = sim.tv * 1000 / S.pt.ibw; window.__or.wantVal = !t ? null : /xygen (up to )?10/.test(t) && sim.o2Flow < 8 ? 10 : /APL/.test(t) ? 20 : /Sevoflurane/.test(t) ? 2 : /Fresh gas|Add air/.test(t) ? 1 : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? Math.round(7 * S.pt.ibw / 25) * 25 : 5) : /Raise the rate/.test(t) ? Math.min(20, Math.max(sim.rr + 1, Math.ceil(sim.rr * sim.m.etco2 / 42))) : null; window.__or.want = !t ? null : /xygen 10/.test(t) && sim.apl >= 10 ? 'o2Flow' : /APL/.test(t) ? 'apl' : /Bag → Vent/.test(t) ? 'mode' : /Sevoflurane/.test(t) ? 'vapDial' : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? 'tv' : 'peep') : /Raise the rate/.test(t) ? 'rr' : /Add air/.test(t) ? 'airFlow' : /xygen|Fresh gas/.test(t) ? 'o2Flow' : null; }
       $('mhint').textContent = h && h.st === 'machine' ? h.t.replace(/^Machine: /, '').replace(/^(.)/, c => c.toUpperCase()) : h ? 'Nothing to change here.' : '';
       document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('cur', S.station === b.dataset.st)); $('n-o2').parentNode.classList.toggle('look', !!h && h.spot === 'o2'); $('n-tof').parentNode.classList.toggle('look', !!h && h.spot === 'tof' && !!S.tofSeen);
       if (h && h.v && h.st === 'patient' && S.station === 'patient' && h.v !== S.pview && ts - (ui.userView || 0) > 6000) setPview(h.v);
