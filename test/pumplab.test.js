@@ -609,8 +609,8 @@ const f2 = x => (x == null ? '--' : (+x).toFixed(2));
   });
   fnd('finding 24: the page saves that row and nothing else', () => [/PF\.saveAttempt\(attemptRow\(sim, S\.mode\)\)/.test(JS) && !/min_spo2/.test(JS)]);
 
-  fnd('finding 25: at 1100 px and wider the bedside is three columns with nothing pinned', () => {
-    const m = CSS.match(/@media \(min-width: 1100px\) \{([\s\S]*?)\n\}/), b = m ? m[1] : '';
+  fnd('finding 25: at 1000 px and wider the bedside is three columns with nothing pinned', () => {
+    const m = CSS.match(/@media \(min-width: 1000px\) \{([\s\S]*?)\n\}/), b = m ? m[1] : '';
     return [/#stage \{ grid-template-columns: minmax\(\d+(px)?, [\d.]+fr\) minmax\(\d+(px)?, [\d.]+fr\) minmax\(\d+(px)?, [\d.]+fr\);/.test(b) && /#pump \{ grid-column: 2;/.test(b) && /#order \{ grid-column: 3;[^}]*position: static/.test(b) && /#side \{ grid-column: 3;[^}]*position: static/.test(b) && /#pnode \{ display: block; grid-column: 1;/.test(b) && /id="pnode" aria-hidden="true"/.test(HTML) && /#pnode \{ display: none; \}/.test(CSS)];
   });
   fnd('finding 25: no text on the page is set smaller than 11 px, and the dose-field labels are 11 px', () => {
