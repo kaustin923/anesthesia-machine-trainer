@@ -126,7 +126,7 @@ body.scoping #bottom, body.scoping #spots, body.scoping #labels { display: none;
 details.opts { margin-top: 14px; } details.opts summary { cursor: pointer; color: var(--mut); font-size: 14.5px; } 
 .opt { display: block; margin: 8px 0; font-size: 15.5px; } .opt select { background: #0c1216; border: 1px solid #3a4852; border-radius: 6px; padding: 6px; max-width: 100%; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; } .row a { color: var(--acc); } .big { font-size: 18px; padding: 11px 22px; }
-.fine { color: var(--mut); font-size: 12.5px; margin: 14px 0 0; }
+.fine { color: var(--mut); font-size: 12.5px; margin: 14px 0 0; } .fine a { color: #8fbfe0; }
 .grade { display: flex; gap: 16px; align-items: center; } .grade .g { font-size: 64px; font-weight: 700; line-height: 1; width: 96px; height: 96px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 4px solid; flex: none; }
 .grade.pass .g { color: var(--ok); } .grade.fail .g { color: var(--bad); } .grade h2 { margin: 0; font-size: 28px; } .grade p { margin: 2px 0 0; color: #cfdae1; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0; } .stats div { background: #18212a; border-radius: 9px; padding: 8px 10px; } .stats b { display: block; font-size: 22px; } .stats span { font-size: 12.5px; color: var(--mut); }

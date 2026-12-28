@@ -901,6 +901,7 @@ function frame(ts) {
 // advance(): step the case synchronously (used by automated checks; independent of the frame clock)
 window.__orapp = { get S() { return S; }, act, openStation, finish, score, begin, hint, startDrill, DRILLS, PATIENTS, COMPS, sfx, advance(sec) { for (let i = 0; i < sec / 0.02 && S && !S.over; i++) { tick(0.02); hud.record(0.02); } } };
 showStart();
+{ const sa = matchMedia('(display-mode: standalone)').matches || navigator.standalone; if ($('a2hs') && !sa && matchMedia('(pointer: coarse)').matches) $('a2hs').hidden = false; }
 // Links can open straight into a mode or drill: sim.html?mode=demo, sim.html?tour=1, sim.html?drill=tube
 { const q = new URLSearchParams(location.search), m = q.get('mode'); if (q.has('tour')) { begin('guided'); startTour(); } else if (q.get('drill')) startDrill(q.get('drill')); else if (['demo', 'guided', 'exam'].includes(m)) begin(m); }
 requestAnimationFrame(frame);
