@@ -317,7 +317,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
   s = toHint(mk('snore', 'trauma'), /Jaw thrust/); acts(s, ['tilt']); r = follow(s).score();
   check('B5: head tilt with a possible neck injury before a jaw thrust was tried: critical', crit(r, /Spine kept in line/) && !r.pass, sum(r));
   s = toHint(mk('snore', 'trauma'), /Jaw thrust/); acts(s, ['jaw']); s.run(3); acts(s, ['tilt']); r = follow(s).score();
-  check('... jaw thrust tried first, then a tilt: not held against you', !r.crits.length && r.pass, sum(r) + ' ' + lost(r));
+  check('R8d: ... jaw thrust was working, then a tilt: the same fail as tilt first', crit(r, /Spine kept in line/) && !r.pass && /jaw thrust was keeping the airway open/.test((lbl(r, /Spine kept in line/) || {}).note), sum(r) + ' ' + lost(r));
   s = mk('snore', 'trauma'); acts(s, ['respond', 'side']); r = s.score();
   check('a plain roll of a trauma patient is marked in a call with no turning line', lbl(r, /Spine kept in line/).got === 0);
   s = toHint(mk('snore', 'plain'), /Oral airway/); acts(s, ['take:opa' + s.pt.size.opa, 'insert']); r = follow(s).score();
@@ -551,7 +551,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     check(`B1: guide followed, bag held ${hold.toFixed(1)} s${jitter ? ' ± 0.15 s' : ''}: ${n} runs on every bag call, variant and weight ${mid ? 'score 100%' : 'pass'}`, !bad.length, `${full}/${n} at 100%, lowest ${low}%${bad.length ? ' | ' + bad[0] : ''}`);
   }
   for (const [id, v, seed] of [['apnea', 'frail', 1], ['apnea', 'std', 1], ['sga', 'first', 1], ['sga', 'first', 5], ['opioid', 'in', 1], ['tank', 'empty', 1]]) {
-    const q = toWant(mk(id, v, { seed }), 'bag'), kinds = [0.3, 0.6, 0.8, 1.0, 1.2, 1.6, 2.0, 2.7].map(h => { squeeze(q, h, 5); return q.lastBreath.kind; });
+    const q = id === 'sga' ? follow(mk(id, v, { seed }), (z, x) => !!(z.on.sga && z.on.sga.seated) && x.want === 'bag') : toWant(mk(id, v, { seed }), 'bag'), kinds = [0.3, 0.6, 0.8, 1.0, 1.2, 1.6, 2.0, 2.7].map(h => { squeeze(q, h, 5); return q.lastBreath.kind; });
     check(`B1: ${id}:${v} (${q.pt.kg} kg): 0.3 s is too little, 0.6 to 1.6 s good, 2 s too big`, kinds[0] !== 'good' && kinds.slice(1, 6).every(k => k === 'good') && kinds[6] === 'big' && kinds[7] === 'big' && q.rec.fullN === 1, kinds.join(' '));
   }
   check('B1: a hold is graded by time alone: the same classes for every patient', ['short', 'std', 'std', 'std', 'long', 'full'].join() === [0.4, 0.6, 1.0, 1.6, 2.0, 2.6].map(x => mk('apnea', 'frail').squeezeClass(x)).join() && NUM.squeezeGoodSec.join() === '0.6,1.6');
@@ -744,7 +744,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     unsafe(`sga:${v} (${kg} kg): airway tube never confirmed`, play('sga', v, [...place, ...seat, 'strap', 'bags:6'], o), /CO2 waveform seen/, /never|No /i);
     unsafe(`sga:${v} (${kg} kg): no CO2 check`, play('sga', v, [...place, ...seat, 'bags:2', 'listen', 'strap', 'bags:4'], o), /CO2 waveform seen/, /CO2|adapter/i, 'noA');
     unsafe(`sga:${v} (${kg} kg): confirmed, never secured`, play('sga', v, [...place, ...seat, 'co2', 'bags:2', 'listen', 'bags:4'], o), /Tube secured/, /unsecured/i, 'noA');
-    unsafe(`sga:${v} (${kg} kg): listened with no breath going in`, play('sga', v, [...place, ...seat, 'co2', 'bags:2', 'wait:14', 'listen', 'strap', 'bags:4'], o), /Both lungs heard/, /no breath going in/i, 'noA');
+    unsafe(`sga:${v} (${kg} kg): listened with no breath going in`, play('sga', v, [...place, ...seat, 'co2', 'bags:2', 'wait:25', 'listen', 'strap', 'bags:4'], o), /Both lungs heard/, /no breath going in/i, 'noA');
     const x = unsafe(`sga:${v} (${kg} kg): 65 s with no breaths before the tube goes in`, play('sga', v, ['mask', 'takeout', 'wait:55', 'take:' + id, 'lube', 'insert', ...seat, 'co2', 'bags:2', 'listen', 'strap', 'bags:4'], o), /Breaths paused under 30 seconds/, /\d+ seconds/);
     { const i = lbl(x, /Breaths paused/), sec = +(/(\d+) seconds/.exec(i.note) || [])[1]; check(`B5: ... sga:${v} (${kg} kg): the note gives the real pause, over a minute`, sec >= 60 && sec <= 80 && i.got === 0, i.note); }
     check(`B5: sga:${v} (${kg} kg): the guide's own order still scores 100%`, play('sga', v, [...place, ...seat, 'co2', 'bags:2', 'listen', 'strap', 'bags:4'], o).score().pct === 100); }
@@ -879,6 +879,137 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     check('every guide sentence is 12 words or fewer', sent(longest) <= 12, `${sent(longest)}: ${longest}`); }
   { const src = SRC('airwaylab-engine.js') + JS + HTML.replace(/fonts\.(googleapis|gstatic)\.com/g, ''); const names = src.match(/\b(AHA|American Heart|ERC|Resuscitation Council|NAEMT|NREMT|PHTLS|Laerdal|Ambu|King LT|i-gel|LMA|Narcan|Philips|Zoll|Masimo|Nonin|Combitube|Heimlich|Yankauer|google)\b/gi);
     check('no organisation or maker is named anywhere in the module', !names, names && names.join()); }
+
+
+  // ================================================================ regression tests for the second review (R1..R10)
+  const X = (id, v, seed) => new AirSim(id, { variant: v, seed: seed || 1, mode: 'exam', guided: false });
+  const sq = (q, hold, gap) => { q.act('bagDown'); q.run(hold); q.act('bagUp'); q.run(gap); };
+  const waitB = (q, sec) => { q.run(sec); while (q.busy && !q.busy.hold && !q.over) q.run(0.1); };
+  const seqA = (q, list) => { for (const a of list) { if (typeof a === 'number') { q.run(a); continue; } q.act(a); waitB(q, 0.2); } return q; };
+  const toFin = q => follow(q, (z, x) => !!x.fin);           // a perfect run up to the Finish line
+  const endLine = x => lbl(x, /^Not left without breaths/);
+
+  // ---------------------------------------------------------------- R1
+  console.log('\nR1: Finish a little after the last squeeze is not a fail, and is judged from the first tap');
+  for (const [late, want] of [[19, 100], [21, 91], [25, 91], [29, 91]]) { const q = toFin(X('seal', 'beard')); q.run(Math.max(0, late - (q.t - q.lastBreath.t))); q.act('finish'); const x = q.score();
+    check(`R1: seal:beard perfect run, Finish ${late} s after the last squeeze: a pass${late > 20 ? ', with points lost and no critical' : ' at 100%'}`, x.pass && !x.crits.length && x.pct === want && (late <= 20 ? !endLine(x) : endLine(x).pts === 10 && endLine(x).got === 0 && /one more breath/.test(endLine(x).note)), sum(x) + ' ' + lost(x)); }
+  { const q = toFin(X('seal', 'beard')); q.run(Math.max(0, 33 - (q.t - q.lastBreath.t))); q.act('finish'); const x = q.score(); check('R1: ... more than 30 s after the last squeeze is still leaving the patient: critical', crit(x, /^Not left without breaths/) && !x.pass, sum(x)); }
+  { const q = toFin(X('sga', 'first')); q.run(Math.max(0, 22 - (q.t - q.lastBreath.t))); q.act('finish'); const x = q.score(); check('R1: sga perfect run, Finish 22 s after the last squeeze: a pass', x.pass && !x.crits.length && x.pct >= 90, sum(x)); }
+  { const q = toFin(X('seal', 'beard')); q.run(Math.max(0, 12 - (q.t - q.lastBreath.t))); q.act('finishAsk'); q.run(25); q.act('finish'); const x = q.score();
+    check('R1: the end is judged from the tap that opens the Finish sheet, not the confirming tap 25 s later', x.pct === 100 && !endLine(x) && near(q.rec.finT, q.t - 25, 0.2), sum(x) + ' ' + lost(x)); }
+  { const q = toFin(X('seal', 'beard')); q.act('finishAsk'); q.run(3); q.act('finishNo'); q.run(35); q.act('finish'); const x = q.score(); check('R1: "Keep going" clears the stamp: a later Finish is judged at its own time', crit(x, /^Not left without breaths/) && q.rec.askT === null, sum(x)); }
+  { const q = toWant(mk('apnea', 'std', { mode: 'exam' }), 'handover'); q.act('handover'); q.run(40); q.act('finish'); const x = q.score(); check('R1: a patient handed to a partner who is bagging is never "left"', !endLine(x) && q.mode2 === 'partner', lost(x)); }
+  check('R1: the page stamps the moment the Finish sheet opens, and clears it on "Keep going"', /sh\.kind === 'finish' && S\.sim\) S\.sim\.act\('finishAsk'\)/.test(JS) && /was\.kind === 'finish' && S\.sim && !S\.sim\.over\) S\.sim\.act\('finishNo'\)/.test(JS));
+
+  // ---------------------------------------------------------------- R2
+  console.log('\nR2: the "too slow" clock is a run, and a job between two breaths is not a slow rate');
+  // A Test student who does every step in the right order but keeps the bag (never hands over): a breath every 5 to 6.5 s, jobs in between.
+  const TRAY2 = a => (/^(valve|flow|tube|handle|washer|spare|fill)/.test(a) || /^take:(cannula|nrb)/.test(a) ? 'o2' : /^(mask|bag|duo|handover|co2|strap)/.test(a) ? 'bag' : /^(suctionpower|probe|lube|backup|take:)/.test(a) ? 'air' : null);
+  const solo = (id, v, seed, per, pauses) => {
+    const q = X(id, v, seed), R = rng(seed * 31 + per * 7), u = (a, b) => a + (b - a) * R(); let tray = 'o2', g = 0;
+    const go = t => { if (t && t !== tray) { tray = t; q.run(per / 2); } };
+    const hintP = () => { const m = q.mode2; if (m === 'solo' && (q.mask || q.on.sga) && q.rec.yourN >= 4) { q.mode2 = 'partner'; const x = q.hint(); q.mode2 = m; return x; } return q.hint(); };
+    const due = () => q.pt && q.needVent() && (q.mask || q.on.sga) && (!q.lastBreath || q.t - q.lastBreath.t >= 5 + u(0, 1.5));
+    const breath = () => { go('bag'); if (!q.mask && !q.on.sga) { if (q.pt.pos !== 'supine' || q.on.dev) return false; q.act('mask'); q.run(1.5); } q.act('bagDown'); q.run(1); q.act('bagUp'); return true; };
+    while (!q.over && g++ < 8000) {
+      if (q.busy) { q.run(0.1); continue; }
+      if (pauses && pauses.length && q.t >= pauses[0] && q.lastBreath && q.t - q.lastBreath.t < 1.5) { pauses.shift(); q.run(10); }
+      if (due() && !(q.pt.fluid > 0.3) && !q.gagging) { if (breath()) continue; }
+      const x = hintP(); if (!x) break; if (x.wait) { q.run(0.3); continue; }
+      if (x.fin) { go('bag'); q.run(1); if (due()) continue; q.act('finish'); break; }
+      const n = q.next(x); if (n === 'handover' && q.mode2 !== 'partner') { q.run(0.3); continue; }
+      if (n === 'bag') { if (q.lastBreath && q.t - q.lastBreath.t < 5) { q.run(0.2); continue; } breath(); continue; }
+      const base = n.split(':')[0], z = zoneOf(base);
+      if (base === 'flow') { go('o2'); q.run(0.5); q.act(n); continue; }
+      go(TRAY2(n)); if (z) { q.act('reach:' + z); q.run(1.5); } q.run(per); q.act(n); waitB(q, 0.1);
+    }
+    return q;
+  };
+  for (const P of [[], [200], [200, 300]]) { const q = solo('opioid', 'repeat', 1, 6, P.slice()), x = q.score();
+    check(`R2: opioid:repeat in Test, bag kept, 6 s a tap, ${P.length ? P.length + ' pause(s) of 10 s' : 'no pause'}: 100%, no "too slow" line`, x.pct === 100 && !lbl(x, /too slowly/) && q.rec.slowT <= 12, `${sum(x)} ${lost(x)} slow run ${Math.round(q.rec.slowT)} s`); }
+  { const q = solo('apnea', 'std', 1, 5), x = q.score(); check('R2: apnea:std in Test, bag kept, 5 s a tap, all correct: 100% (rate line full)', x.pct === 100 && lbl(x, /^Rate/).got === lbl(x, /^Rate/).pts, sum(x) + ' ' + lost(x) + ' | ' + lbl(x, /^Rate/).note); }
+  { const q = X('apnea', 'std'); seqA(q, ['respond', 'pulse', 'tilt', 'mask']); let i = 0; while (q.t < 150) sq(q, 1, (++i % 2 === 0) ? 9.2 : 4.5); check('R2: the slow clock is a run: every other gap 10 s for two minutes never adds up', q.rec.slowT <= 11 && !lbl(q.score('done'), /too slowly/), `longest slow run ${q.rec.slowT.toFixed(0)} s`); }
+  { const q = X('apnea', 'std'); seqA(q, ['respond', 'pulse', 'tilt', 'mask']); sq(q, 1, 4.5); sq(q, 1, 2); for (const a of ['valve', 'tube:bvm', 'probe']) { q.act(a); q.run(2.5); } sq(q, 1, 4.5); sq(q, 1, 4.5);
+    check('R2: valve, tubing and oximeter between two breaths excuse that interval (they are not "busy" actions)', q.rec.xints.length === 1 && q.rec.ints.every(d => d < 7) && q.rec.slowT === 0, `judged ${q.rec.ints.map(d => d.toFixed(1))} excused ${q.rec.xints.map(d => d.toFixed(1))}`); }
+  { const q = X('apnea', 'std'); seqA(q, ['respond', 'pulse', 'tilt', 'mask']); for (let i = 0; i < 11; i++) sq(q, 1, 11); const x = q.score('done'), i = lbl(x, /too slowly/);
+    check('R2: a real run of slow breaths (5 a minute for 2 minutes) is still critical, and the line gives the measured rate', !!i && i.crit && /^About 5 breaths a minute for 1\d\d seconds in a row/.test(i.note), i ? i.note : 'no line'); }
+  check('R2: the real gap line still judges a long stretch with a job in it', (() => { const q = X('apnea', 'std'); seqA(q, ['respond', 'pulse', 'tilt', 'mask']); sq(q, 1, 4.5); sq(q, 1, 4.5); q.act('probe'); q.run(70); sq(q, 1, 4.5); return q.rec.gapLate > 60 && !!lbl(q.score('done'), /Never left without breaths/); })());
+
+  // ---------------------------------------------------------------- R3
+  console.log('\nR3: the airway tube call: reading first is not punished, and Practice teaches what Test wants');
+  const sgaRun = (read, per, seed, v) => { const q = X('sga', v || 'first', seed), id = 'sga' + q.pt.size.sga; q.run(read); seqA(q, [per, 'take:' + id, per, 'lube', per, 'reach:mouth', per, 'takeout', per, 'reach:mouth', per, 'insert', per]);
+    sq(q, 1, 4.5); if (v === 'shallow') { seqA(q, ['reach:mouth', per, 'seat', per]); sq(q, 1, 4.5); } q.act('co2'); sq(q, 1, 4.5); sq(q, 1, 0.5); seqA(q, ['reach:chest', 1, 'listen']); q.act('strap'); for (let i = 0; i < 4; i++) sq(q, 1, 4.5); sq(q, 1, 1); q.act('finish'); return q; };
+  for (const [read, per] of [[0, 3], [25, 5], [30, 6]]) for (const v of ['first', 'shallow']) { const q = sgaRun(read, per, 1, v), x = q.score(), i = lbl(x, /Breaths paused/);
+    check(`R3: sga:${v} in Test, read ${read} s then the guide's order at ${per} s a tap: 100%`, x.pct === 100 && i.got === i.pts && /From mask off to the first breath through the tube: \d+ seconds/.test(i.note), sum(x) + ' ' + lost(x)); }
+  s = mk('sga', 'first'); h = s.hint(); check('R3: Practice: the guide starts on the bag, not the tube', s.next(h) === 'bag' && /Keep squeezing while you get the tube ready/.test(h.t), h.t);
+  s.act('bag'); settle(s); s.run(0.5); h = s.hint(); check('R3: ... then the tube is made ready', /Lubricate/.test(h.t), h.t);
+  acts(s, [s.next(h)]); s.act('lube'); s.run(8); h = s.hint(); check('R3: ... and back to the bag when the last squeeze is over 6 s old', s.next(h) === 'bag', h.t);
+  { const q = X('sga', 'first'), id = 'sga' + q.pt.size.sga; seqA(q, ['mask', 'takeout', 40, 'take:' + id, 'lube', 'insert']); sq(q, 1, 4.5); const i = lbl(q.score('done'), /Breaths paused/); check('R3: the pause that counts runs from mask off to the first squeeze through the tube', i.got < i.pts && /(4|5)\d seconds/.test(i.note) && q.rec.pauseMax > 40, i.note); }
+
+  // ---------------------------------------------------------------- R4
+  console.log('\nR4: listening to the chest at a human pace, and with the partner on the bag');
+  for (const d of [2, 3, 5, 8]) { const q = follow(X('sga', 'first'), (z, x) => /Listen/.test(x.t)); sq(q, 1, 0); q.run(d); q.act('reach:chest'); q.run(d); q.act('listen'); waitB(q, 0.1);
+    check(`R4: squeeze, then ${d} s to open the Chest panel and ${d} s more to tap Listen: air is heard`, q.rec.heardT != null && /Air enters both lungs/.test(q.say), q.say); }
+  { const q = follow(X('sga', 'first'), (z, x) => /Listen/.test(x.t)); q.run(22); q.act('listen'); waitB(q, 0.1); check('R4: no squeeze for over 20 s: nothing to hear', q.rec.heardT == null && /No breath going in/.test(q.say), q.say); }
+  { const q = follow(X('sga', 'first'), (z, x) => /Listen/.test(x.t)); q.run(Math.max(0, 5.5 - (q.t - q.lastBreath.t))); sq(q, 1, 4.5); sq(q, 1, 4.5); const ho = q.act('handover'); q.run(14); const g1 = q.hint(); q.act('listen'); waitB(q, 0.1); const heard = q.rec.heardT != null; let took = false; follow(q, (z, x) => { if (/Take the bag back/.test(x.t)) took = true; return false; }); const x = q.score();
+    check('R4: the partner bags through the tube while you listen: it counts, and the guide never asks for the bag back', ho.ok && heard && g1.want === 'listen' && !took && x.pct === 100, `${sum(x)} ${lost(x)} | guide: ${g1.t}`); }
+  check('R4: the listening window is 20 s, in the number table', NUM.listenSec === 20);
+
+  // ---------------------------------------------------------------- R5
+  console.log('\nR5: the check sheet is graded as it stood when the cylinder was changed');
+  { const q = toFin(X('check', 'swap')), before = q.score('done').pct; for (const a of ['valve', 'fld:psi', 'key:d2', 'key:d0', 'key:d0', 'key:d0', 'key:ok', 'valve', 'flow:up']) { q.act(a); q.run(0.5); } q.run(3); q.act('flow:down'); q.run(0.5); q.act('finish'); const x = q.score();
+    check('R5: check:swap perfect, then the new cylinder\'s 2000 psi written on the sheet: still 100%, every line true', before === 100 && x.pct === 100 && /needle was on \d+/.test(lbl(x, /Gauge read/).note) && !/2000/.test(lbl(x, /Minutes worked out/).note), sum(x) + ' ' + lost(x)); }
+  { const q = toFin(mk('check', 'swap')); for (const a of ['valve', 'fld:psi', 'key:d2', 'key:d0', 'key:d0', 'key:d0', 'key:ok']) { q.act(a); q.run(0.5); } const g = q.hint(); check('R5: in Practice the guide is not thrown by it either', /Close the valve|Finish|Bleed|Flow back/.test(g.t), g.t); }
+  { const q = X('check', 'swap'); seqA(q, ['valve', 'valve', 'flow:up', 4, 'flow:down', 'handle', 'spare', 'handle', 'valve', 'fld:psi', 'key:d2', 'key:d0', 'key:d0', 'key:d0', 'key:ok']); check('R5: a sheet still empty at the swap is not frozen empty: what is written afterwards is what is graded', !!q.sheetAtSwap && q.sheetAtSwap.psi === null && /You wrote 2000 psi/.test(lbl(q.score('done'), /Gauge read/).note), lbl(q.score('done'), /Gauge read/).note); }
+
+  // ---------------------------------------------------------------- R6
+  console.log('\nR6: the debrief only says what is true');
+  { const q = follow(X('sga', 'first'), (z, x) => /CO2 adapter/.test(x.t)); for (let i = 0; i < 6; i++) sq(q, 1, 4.5); q.act('strap'); sq(q, 1, 1); q.act('finish'); const x = q.score();
+    check('R6a: a score already under the cap is not "held" by it', x.pct < NUM.capPct && x.caps.length > 0 && x.held === null, `${sum(x)} raw ${x.raw}`); }
+  { const x = play('snore', 'plain', ['respond', 'tilt', 'use:' + opaOf('snore', 'plain') + ':insert', 'probe', ...NRB, SAT]).score(); check('R6a: a score the cap did lower names the line that held it', x.pct === NUM.capPct && x.raw > x.pct && x.held && /Right oral or nasal airway/.test(x.held.label), `${sum(x)} raw ${x.raw}`); }
+  check('R6a: the page prints "Held at" only from that', /r\.held \? `<br>Held at \$\{r\.held\.cap\}% by: \$\{esc\(r\.held\.label\)\}\.`/.test(JS) && !/r\.caps && r\.caps\.length \? `<br>Held at/.test(JS));
+  { const q = follow(X('opioid', 'in'), (z, x) => /Stop the bag/.test(x.t)); q.act('handover'); q.run(1); let g = 0; while (!q.over && g++ < 200 && !(q.spo2() >= 94 && q.pt.sat >= 94 && q.t - q.lastBreath.t > 45)) q.run(1); q.act('finish'); const x = q.score(), i = lbl(x, /Reassessed as he woke/);
+    check('R6b: opioid: awake, bag stopped 46 s ago, mask resting on the face with oxygen: not "still being bagged"', q.mask && i.got === i.pts && !/still being bagged/.test(i.note) && x.pct === 100, sum(x) + ' | ' + i.note); }
+  { const q = follow(X('opioid', 'in'), (z, x) => /Stop the bag/.test(x.t)); q.run(30); q.act('finish'); const i = lbl(q.score(), /Reassessed as he woke/); check('R6b: ... the partner still squeezing once he is awake is "still being bagged"', i.got < i.pts && /still being bagged/.test(i.note), i.note); }
+
+  // ---------------------------------------------------------------- R7
+  console.log('\nR7: two caps that were unfair');
+  { let done = false; for (let seed = 1; seed < 12 && !done; seed++) { const q0 = X('snore', 'plain', seed); if (q0.pt.size.opa !== 90) continue; done = true;
+      const q = follow(q0, (z, x) => /Measure/.test(x.t)); seqA(q, ['take:opa80', 'reach:mouth', 'measure', 'take:opa100', 'reach:mouth', 'measure', 'take:opa90', 'reach:mouth', 'insert']); follow(q); const x = q.score(), i = lbl(x, /Right oral or nasal airway/);
+      check('R7a: sizing by elimination (80 and 100 held to the face, 90 placed) is not "not measured"', x.pct === 100 && i.got === i.pts && /sized against the other two/.test(i.note), sum(x) + ' | ' + i.note);
+      const q2 = follow(X('snore', 'plain', seed), (z, x) => /Measure/.test(x.t)); seqA(q2, ['take:opa80', 'reach:mouth', 'measure', 'take:opa90', 'reach:mouth', 'insert']); follow(q2); const x2 = q2.score();
+      check('R7a: ... one other size measured is not elimination: still held below an A', x2.pct === NUM.capPct && /not measured/.test(lbl(x2, /Right oral or nasal airway/).note), sum(x2)); } }
+  for (const [d, want] of [[9, 'full'], [12, 'full'], [16, 'full'], [22, 'cap'], [31, 'crit']]) { const q = follow(X('opioid', 'in'), z => z.gagging); q.run(d); q.act('reach:mouth'); q.run(1.5); q.act('takeout'); waitB(q, 0.1); follow(q); const x = q.score(), i = lbl(x, /first gag/);
+    check(`R7b: opioid: he gags as he wakes and the hand reaches the mouth ${d} s later: ${want === 'full' ? '100%, no cap' : want === 'cap' ? 'held below an A, not a fail' : 'critical'}`, want === 'full' ? x.pct === 100 && !i : want === 'cap' ? x.pass && x.letter !== 'A' && !!i && !i.crit : !!i && i.crit && !x.pass, `${sum(x)} ${i ? i.note : ''}`); }
+  check('R7b: an oral airway you put into a gagging throat yourself still wants a hand there within 10 s', NUM.gagOkSec === 10 && NUM.gagWakeOkSec === 20 && NUM.gagCapSec === 20 && NUM.gagCritSec === 30);
+
+  // ---------------------------------------------------------------- R8
+  console.log('\nR8: five unsafe runs that scored 90% or more');
+  { const q = X('sob', 'copd'); seqA(q, ['respond', 'probe', 'valve', 'tube:nrb']); for (let k = 0; k < 9; k++) q.act('flow:up'); seqA(q, ['fill', 'take:nrb', 'puton']); let g = 0; while (g++ < 600 && !(q.spo2() >= 88)) q.run(0.5); const shown = q.spo2(), real = Math.round(q.pt.sat); q.act('finish'); const x = q.score(), i = lbl(x, /SpO2 on target/);
+    check('R8a: COPD on a non-rebreather at 15, Finish the moment the lagging reading shows 88: the end line goes on where he really is', shown <= 92 && real > 94 && i.got === 0 && /still climbing/.test(i.note) && !x.pass, `shown ${shown} real ${real} ${sum(x)} | ${i.note}`); }
+  { const x = play('sob', 'copd', ['respond', 'probe', ...CAN(2), 'until:s.spo2()>=88']).score(); check('R8a: ... cannula at 2, Finish when the reading first shows 88: still full marks', lbl(x, /SpO2 on target/).got === lbl(x, /SpO2 on target/).pts, sum(x) + ' ' + lost(x)); }
+  { const q = X('apnea', 'std'); seqA(q, ['respond', 'pulse', 'tilt', 'take:opa' + q.pt.size.opa, 'measure', 'insert', 'mask', 'valve', 'tube:bvm']); for (let k = 0; k < 9; k++) q.act('flow:up'); q.act('probe'); for (let i = 0; i < 3; i++) sq(q, 2.5, 3); let g = 0; while (g++ < 40 && !(q.rec.goodN >= 6 && q.spo2() >= 94 && q.pt.sat >= 94)) sq(q, 1, 4.5); sq(q, 1, 1); q.act('finish'); const x = q.score(), i = lbl(x, /Just enough air/);
+    check('R8b: three squeezes held 2.5 s: the "just enough air" line is lost and the call cannot reach an A', q.rec.bigHoldN === 3 && i.got === 0 && /3 squeezes were held over 2 seconds/.test(i.note) && x.letter !== 'A' && x.pct <= NUM.capPct, sum(x) + ' | ' + i.note); }
+  { const q = X('apnea', 'std'); seqA(q, ['respond', 'pulse', 'tilt', 'mask']); sq(q, 2.5, 3); sq(q, 2.5, 3); sq(q, 1.8, 3); check('R8b: ... two such squeezes and one of 1.8 s do not trip it', q.rec.bigHoldN === 2 && NUM.bigHoldSec === 2 && NUM.bigHoldCapN === 3); }
+  { const run = look => { const q = X('vomit', 'heavy'); seqA(q, ['respond', 'side', ...(look ? [30, 'look'] : []), 'probe', 'valve', 'tube:nrb']); for (let k = 0; k < 9; k++) q.act('flow:up'); seqA(q, ['fill', 'take:nrb', 'puton']); let g = 0; while (g++ < 900 && !(q.pt.fluid <= 0.15 && q.spo2() >= 94 && q.pt.sat >= 94) && !q.over) q.run(0.5); q.act('finish'); return q.score(); };
+    const x = run(false), i = lbl(x, /Mouth checked before the mask/); check('R8c: vomit:heavy on the side, mask on at once, never suctioned or looked: cannot reach an A', !!i && i.got === 0 && x.pct <= NUM.capPct && x.letter !== 'A', sum(x) + ' ' + lost(x));
+    const y = run(true); check('R8c: ... a look in the mouth before the mask keeps it clean', !lbl(y, /Mouth checked before the mask/), sum(y) + ' ' + lost(y)); }
+  { const q = follow(X('snore', 'trauma'), (z, x) => /Jaw thrust/.test(x.t)); seqA(q, ['jaw', 1, 'tilt']); follow(q); const x = q.score(); check('R8d: snore:trauma: a 1 s jaw thrust, then a head tilt: the same fail as tilt first', crit(x, /Spine kept in line/) && /though the jaw thrust was keeping the airway open/.test(lbl(x, /Spine kept in line/).note), sum(x)); }
+  { const q = follow(X('snore', 'gag'), (z, x) => /Measure/.test(x.t)); seqA(q, ['take:opa' + q.pt.size.opa, 'measure', 'insert']); const t0 = q.t; for (let i = 0; i < 2; i++) { q.act('reach:mouth'); q.run(9.5); } q.act('reach:mouth'); seqA(q, ['takeout']); const held = q.t - t0; follow(q); const x = q.score(), i = lbl(x, /first gag/);
+    check('R8e: snore:gag: oral airway left in 21 s while the Mouth panel is reopened: only the first reach buys time', held > 20 && q.rec.gagMax > 8 && !!i && i.got < i.pts && /left the airway in a gagging throat/.test(i.note) && x.letter !== 'A', `${sum(x)} gagMax ${q.rec.gagMax.toFixed(1)} | ${i ? i.note : ''}`); }
+  { const q = follow(X('snore', 'gag'), (z, x) => /Measure/.test(x.t)); seqA(q, ['take:opa' + q.pt.size.opa, 'measure', 'insert']); q.run(4); q.act('reach:mouth'); q.run(5); seqA(q, ['takeout']); follow(q); check('R8e: ... reach at 4 s and out 5 s later is still clean', q.score().pct === 100 && q.rec.gagStall < 1, sum(q.score())); }
+
+  // ---------------------------------------------------------------- R9, R10 (the page)
+  console.log('\nR9, R10: the page');
+  check('R9a: a squeeze remembers its pointer, and another pointer lifting or cancelling does not end it', /S\.hold = \{ el: b, kind, until: null, pid: pid == null \? null : pid \}/.test(JS) && /if \(S\.hold && S\.hold\.pid != null && e\.pointerId !== S\.hold\.pid\) return; endHold\(\);/.test(JS));
+  check('R9b: Enter or Space on the bag is a hold: key down squeezes, key up lets go', /if \(!e\.repeat\) startHold\(hb, 'key'\)/.test(JS) && /addEventListener\('keyup', e => \{ if \(S\.hold && S\.hold\.pid === 'key'/.test(JS));
+  check('R9b: in Test a bare click on the bag is never a ready-made breath', /b\.dataset\.hold === 'bag' && S\.mode === 'exam' && !S\.fromScript\) \{ S\.msg = 'Press and hold the bag\.'/.test(JS));
+  check('R9c: the script runner stops the moment the call on screen is not the one it started', /const mine = \(\) => S\.sim === sim && S\.fromScript;/.test(JS) && (JS.match(/if \(!mine\(\)\) return gone\(\)/g) || []).length >= 3 && /if \(r\.stopped \|\| r\.left\)/.test(JS));
+  check('R9d: the Test board shows the best Test mark only', /r\.patient === 'air:' \+ sc\.id && \(S\.mode !== 'exam' \|\| r\.mode === 'exam'\)/.test(JS));
+  check('R10: in Test, time away from the tab is run forward on return, never past the time left', /addEventListener\('visibilitychange'/.test(JS) && /Math\.min\(away, sim\.timeLeft\)/.test(JS) && /S\.mode !== 'exam' \|\| S\.fromScript/.test(JS));
+  { const q = X('choke', 'mild'); q.run(42); const g = q.hint(); q.act('ask'); follow(q); const x = q.score(); check('R3 (same fault, call 8): choke:mild after 40 s of reading: she is still coughing, the guide still says ask, and asking then is 100%', q.next(g) === 'ask' && x.pct === 100, sum(x) + ' ' + g.t); }
+  { const q = X('choke', 'mild'); q.run(75); check('... left alone she coughs it out by 70 s', q.pt.fb === 0 && NUM.chokeWaitSec === 30); }
+  check('the og tags and the noscript block are still in the page', /property="og:/.test(HTML) && /<noscript>/.test(HTML));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

@@ -50,6 +50,7 @@ export const NUM = {
   chestFrac: [0.35, 0.7],                // under 0.35 of that the chest does not move; from 0.7 it lifts well
   bagMl: 1500, oneHandMl: 800,           // adult bag volume, and what one hand squeezes out of it
   squeezeGoodSec: [0.6, 1.6],            // a squeeze by hand let go inside this window is the standard breath for that patient, whatever the weight
+  bigHoldSec: 2, bigHoldCapN: 3,         // a squeeze held longer than this is far too big; this many of them lose the volume line and hold the call below an A
   squeezeFullSec: 2.6,                   // a squeeze held this long empties the whole bag: much too big
   squeezeShortFrac: 0.65,                // a squeeze let go too soon gives at most this share of a breath (model)
   squeezeBigFrac: 1.5,                   // a squeeze held past the window starts at this many breaths' worth (model)
@@ -61,18 +62,19 @@ export const NUM = {
   fastRate: 16,                          // breaths a minute: from here on the breaths are too fast
   stomachFastFrac: 0.12,                 // share of each too-fast breath that goes to the stomach (model)
   fastCapSec: 20, fastCritSec: 60,       // this long at fastRate or more: the call cannot reach an A; a critical miss
-  slowRate: 6, slowCritSec: 90,          // this long at slowRate or fewer breaths a minute, with nothing else in your hands, is a critical miss
+  slowRate: 6, slowCritSec: 90,          // this long in one run at slowRate or fewer breaths a minute, with nothing else in your hands, is a critical miss
   gapOkSec: 60, gapHalfSec: 90, gapCritSec: 120,   // longest time a patient who is not breathing may go without a breath that lifts the chest: full marks, half marks, critical
   gapFirstExtraSec: 30,                  // the first stretch, before the first good breath, is allowed this much longer (90 s for full marks)
   startGraceSec: 20,                     // the no-breath clock starts at your first action on the patient, or this long after the call starts
-  endVentSec: 20,                        // finishing this long after the last good breath, with the patient not breathing, is a critical miss
+  endVentSec: 20,                        // finishing this long after the last good breath, with the patient not breathing, costs points; past pauseOkSec it is a critical miss. Counted to the first tap on Finish
+  listenSec: 20,                         // a breath in the last 20 seconds, yours or your partner's, counts as a breath going in when the stethoscope goes on
   pauseOkSec: 30,                        // longest pause in breaths to place an advanced airway or fix the oxygen
   bagNoO2OkSec: 120,                     // start on room air, but have oxygen on the bag within this time
   pulseCheckSec: 8,                      // feel for a pulse for 5 to 10 seconds
   // ---- airway adjuncts
   opaMm: [80, 90, 100],                  // oral airways in the roll; measure corner of the mouth to the earlobe
   npaMm: [6, 7, 8],                      // nasal airways; measure tip of the nose to the earlobe; lubricate first
-  gagOkSec: 10, gagCritSec: 30,          // an oral airway that makes the patient gag comes out at once: full marks, critical. Counted from the gag to your hand reaching for the mouth
+  gagOkSec: 10, gagWakeOkSec: 20, gagCapSec: 20, gagCritSec: 30,          // an oral airway that makes the patient gag comes out at once: full marks (longer when he gags as he wakes, with your hands elsewhere), held below an A, critical. Counted from the gag to your hand reaching for the mouth
   gagVomitSec: 20,                       // gagging on an airway this long brings up vomit (model)
   sgaKg: { 3: [30, 50], 4: [50, 90], 5: [90, 200] },   // supraglottic airway sizes by weight, as printed on this training pack (real packs differ by make)
   // ---- suction
@@ -89,7 +91,8 @@ export const NUM = {
   naloxEarlySec: 120,                    // a second dose sooner than this is too soon
   // ---- choking
   thrustSet: 5,                          // back blows and thrusts come in fives
-  chokeClearSec: 40, chokeSlowSec: 75,   // mild choking: a good cough clears it no sooner than this; after blows or thrusts it takes this long (model)
+  chokeClearSec: 40, chokeWaitSec: 30, chokeSlowSec: 75,   // (chokeWaitSec: left alone, she takes this much longer to cough it out; model)
+                                         // mild choking: a good cough clears it no sooner than this; after blows or thrusts it takes this long (model)
   compressSet: 30, compressSec: 17,      // 30 compressions take about 17 s at 100 to 120 a minute
   compressStartSec: 30,                  // choking patient goes limp: compressions within this time
   // ---- the patient model (teaching model, not physiology you can quote)
@@ -157,6 +160,7 @@ const ACT_LABEL = {
 };
 const mkCyl = (id, size, psi) => ({ id, size, factor: NUM.cylFactor[size], psi });
 // Hands on the patient. The first of these starts the clocks that judge how long the patient waited.
+const NOT_A_JOB = new Set(['bag', 'bagDown', 'bagUp', 'finish', 'finishAsk', 'finishNo']);
 const HANDS_ON = new Set([...Object.values(ZONES).flatMap(z => z.acts), 'reach', 'mask', 'bag', 'bagDown', 'duo', 'handover', 'probe', 'strap']);
 const round50 = psi => rnd(psi / 50) * 50;
 
@@ -184,7 +188,7 @@ export class AirSim {
       bigN: 0, fullN: 0, goodN: 0, duoN: 0, yourN: 0, tubeGood: 0, waveN: 0, regurg: null, gasBig: 0, gasShut: 0, gasFast: 0, asp: 0, gagT: 0, gagAll: 0, gagStart: null, gagMax: 0, gagRe: 0, gagged: false, reach: null,
       bagT: 0, bagNoO2T: 0, bagLowT: 0, bagO2: false, nrbDryT: 0, nrbLowT: 0, nrbHighT: 0, canHighT: 0, canDryT: 0, badFlowT: 0, flowSaid: null, nrbApneaT: 0, overT: 0, lowT: 0, minSat: null, lowSat: null, sat0: null, o2T: null, o2Change: -99, fio2: 0.21,
       probeEver: false, valveOpened: false, headKind: null, idleMax: 0, lastSq: null, hissSaid: false, devFb: false, swept: 0, maskOffT: null, lowSaid: false, sideT: null, sideKind: null, devOn: null, washerT: null, swapT: null, swapChk: null,
-      busyEnd: -1, failT: null, fixT: null, fbOut: null, seatT: null, strapT: null, sgaIn: null, pause: null, pauseMax: 0, leakSeen: false, belly: false, drowsy: false, clearT: null, dryNpa: 0, drySga: 0, startO2: null };
+      busyEnd: -1, gagStall: 0, gagAllow: 0, wokeT: null, jawOk: false, tiltWhy: null, devVomit: false, actT: -1, askT: null, finT: null, slowRun: 0, slowN: 0, slowBpm: 0, xints: [], gagReachT: null, bigHoldN: 0, lookClearT: null, failT: null, fixT: null, fbOut: null, seatT: null, strapT: null, sgaIn: null, pause: null, pauseMax: 0, leakSeen: false, belly: false, drowsy: false, clearT: null, dryNpa: 0, drySga: 0, startO2: null };
     scn.setup(this);
     if (opts.setup) opts.setup(this);
     const p = this.pt; if (p) { p.avpu0 = p.avpu; this.rec.sat0 = this.rec.lowSat = p.sat; if (this.on.probe) this.rec.probeEver = true; for (let i = 0; i <= NUM.oxiLagSec; i++) this.hist.push(p.sat); }
@@ -291,7 +295,9 @@ export class AirSim {
   leak() { const p = this.pt; if (this.on.sga) return this.on.sga.seated ? 0.05 : 0.85; return this.mode2 === 'duo' ? 0.05 + p.hardSeal * 0.15 : 0.12 + p.hardSeal; }
   stdOut() { return clamp(this.pt.vt / (1 - this.leak()), 250, NUM.oneHandMl); }
   // The patient needs breaths and nobody is giving them: mask off, no good breath yet, or none for too long.
-  unvented() { const R = this.rec; return !(this.mask || this.on.sga) || R.lastGood == null || (R.needT != null && R.lastGood < R.needT - 1) || this.t - R.lastGood > NUM.endVentSec; }
+  unvented() { const R = this.rec, at = R.finT != null ? R.finT : this.t; if (this.mode2 === 'partner' && (this.mask || this.on.sga)) return false; return !(this.mask || this.on.sga) || R.lastGood == null || (R.needT != null && R.lastGood < R.needT - 1) || at - R.lastGood > NUM.endVentSec; }
+  // Left at the end: not breathing, and no mask on, no good breath yet, or none for longer than a pause allows. Judged at the first tap on Finish.
+  leftAtEnd() { const R = this.rec, at = R.finT != null ? R.finT : this.t; if (this.mode2 === 'partner' && (this.mask || this.on.sga)) return false; return !(this.mask || this.on.sga) || R.lastGood == null || (R.needT != null && R.lastGood < R.needT - 1) || at - R.lastGood > NUM.pauseOkSec; }
   canHandover() { const b = this.breaths, n = b.length; return n >= 3 && b.slice(-3).every(x => x.by === 'you' && this.t - x.t <= 30); }
   // Your last three breaths, as the partner would copy them: spaced inside the full-marks band and not oversized.
   rhythmOk() { const b = this.breaths.slice(-3); if (b.length < 3) return false; const d = (b[2].t - b[0].t) / 2; return d >= 60 / NUM.rateOk[1] - 1e-6 && d <= 60 / NUM.rateOk[0] + 1e-6 && b.every(x => x.kind !== 'big'); }
@@ -332,12 +338,13 @@ export class AirSim {
   act(w, arg) {
     if (this.over || !w) return null;
     const i = w.indexOf(':'), a = i < 0 ? w : w.slice(0, i), x = i < 0 ? arg : w.slice(i + 1);
-    const free = a === 'bagUp' || a === 'suckUp' || a === 'fillUp' || a === 'finish' || a === 'reach';
+    const free = a === 'bagUp' || a === 'suckUp' || a === 'fillUp' || a === 'finish' || a === 'finishAsk' || a === 'finishNo' || a === 'reach';
     let r;
     if (this.busy && !free) r = this._no(this.busy.hold ? 'Let go first.' : 'Your hands are busy.');
     else if (this.sq && !free) r = this._no('The bag is mid-squeeze.');
     else r = this._do(a, x) || { ok: true, text: '' };
     if (r.ok && this.pt && this.rec.t0 == null && HANDS_ON.has(a)) this.rec.t0 = this.t;      // first hands on the patient: the clocks start
+    if (r.ok && !NOT_A_JOB.has(a)) this.rec.actT = this.t;                                     // a job done between two breaths: that interval is not judged as a rate
     this._log(a, { x: x == null ? undefined : x, ok: r.ok });
     return r;
   }
@@ -358,7 +365,7 @@ export class AirSim {
         if (k.reg.on) { if (k.reg.p > 20) return this._no('It will not loosen. There is pressure behind it.'); k.reg.on = false; k.valve = false; return this._say('Regulator off the cylinder.'); }
         k.reg.on = true; return this._say('Regulator seated on the pins and tightened.');
       case 'washer': if (k.reg.on) return this._no('The washer sits under the regulator.'); R.washerT = t; if (k.reg.washer) return this._say('Sealing washer checked: in place, not cracked.'); k.reg.washer = true; return this._say('The old washer is flat and split. New sealing washer fitted.');
-      case 'spare': { if (k.reg.on) return this._no('The regulator is still on this cylinder.'); const c = k.cyl; k.cyl = k.spare; k.spare = c; R.swapT = t; R.swapChk = null; return this._say('Cylinders changed over.'); }
+      case 'spare': { if (k.reg.on) return this._no('The regulator is still on this cylinder.'); if (this.sheet && !this.sheetAtSwap) { const h = this.sheet; this.sheetAtSwap = { psi: h.psi, psiAt: h.psiAt, psiCyl: h.psiCyl, min: h.min, decide: h.decide }; } const c = k.cyl; k.cyl = k.spare; k.spare = c; R.swapT = t; R.swapChk = null; return this._say('Cylinders changed over.'); }
       // ---- the check sheet (call 1)
       case 'fld': if (!this.sheet) return this._no('No check sheet on this call.'); this.sheet.field = x === 'min' ? 'min' : 'psi'; this.sheet.buf = ''; return { ok: true, text: '' };
       case 'key': { const sh = this.sheet; if (!sh || !sh.field) return this._no('Tap a box on the sheet first.');
@@ -387,7 +394,7 @@ export class AirSim {
       case 'probe': if (!p) return this._no('No patient here.'); on.probe = !on.probe; on.probeT = t; if (on.probe) R.probeEver = true; return on.probe ? this._say(p.arrest ? 'Oximeter on a finger. No reading: no pulse to read.' : 'Oximeter on a finger. It reads SpO2: oxygen in the blood.') : this._say('Oximeter off.');
       case 'suctionpower': k.suction = !k.suction; return this._say(k.suction ? 'Suction unit on. The vacuum gauge climbs.' : 'Suction unit off.');
       case 'backup': R.backup = t; return this._say('Radio: backup is on the way.');
-      case 'reach': R.reach = { z: x, t }; return { ok: true, text: '' };              // a hand goes to a place on the patient (the page opens that sheet)
+      case 'reach': R.reach = { z: x, t }; if (x === 'mouth' && this.gagging && R.gagReachT == null) R.gagReachT = t; return { ok: true, text: '' };              // a hand goes to a place on the patient (the page opens that sheet)
       // ---- bag-valve-mask
       case 'mask':
         if (!p) return this._no('No patient here.');
@@ -411,10 +418,12 @@ export class AirSim {
         if (!p) return this._no('No patient here.');
         if (this.mode2 === 'partner') return this._no('Your partner has the bag.');
         this.sq = { t0: t, hand: a === 'bagDown' }; return { ok: true, text: '' };       // 'bag' is one standard breath (a click or a key); 'bagDown' is a squeeze held by hand
-      case 'bagUp': if (this.sq && this.sq.hand) { const q = this.sq, sec = t - q.t0; this.sq = null; this._breath(this.squeezeOut(sec), 'you', q.t0, this.squeezeClass(sec)); } return { ok: true, text: '' };
+      case 'bagUp': if (this.sq && this.sq.hand) { const q = this.sq, sec = t - q.t0, n0 = this.breaths.length; this.sq = null; this._breath(this.squeezeOut(sec), 'you', q.t0, this.squeezeClass(sec)); if (sec > NUM.bigHoldSec + 1e-6 && this.breaths.length > n0 && this.lastBreath.kind === 'big') R.bigHoldN++; } return { ok: true, text: '' };
       case 'co2': on.co2 = !on.co2; return this._say(on.co2 ? 'CO2 adapter in line. It shows breathed-out carbon dioxide.' : 'CO2 adapter off.');
       case 'strap': if (!on.sga) return this._no('There is no tube to secure.'); on.strap = !on.strap; if (on.strap) R.strapT = t; return this._say(on.strap ? 'Tube strapped in place.' : 'Strap undone.');
-      case 'finish': this.over = { reason: 'done' }; if (this.busy && this.busy.kind === 'suction') this._pass(this.busy); return { ok: true, text: '' };
+      case 'finishAsk': R.askT = t; return { ok: true, text: '' };                      // the Finish sheet opens: the end of the call is judged from this moment
+      case 'finishNo': R.askT = null; return { ok: true, text: '' };
+      case 'finish': R.finT = R.askT != null ? R.askT : t; this.over = { reason: 'done' }; if (this.busy && this.busy.kind === 'suction') this._pass(this.busy); return { ok: true, text: '' };
     }
     if (!p) return this._no('No patient here.');
     const lying = p.pos === 'supine' || p.pos === 'side', awake = p.avpu === 'A' || p.avpu === 'V';
@@ -424,7 +433,7 @@ export class AirSim {
       case 'ask': R.ask = t; return this._say(p.fb >= 1 ? `${He} nods. No sound comes out.` : p.fb > 0 ? `${He} nods, coughing hard. "Yes," ${he} gasps.` : `"No," ${he} says.`);
       case 'tilt': case 'jaw': case 'neutral':
         if (p.pos !== 'supine') return this._no(`${He} is not lying on ${his} back.`);
-        p.head = a; if (a !== 'neutral') { if (R.headT == null) R.headT = t; R.headKind = a; if (a === 'jaw') R.jawT = t; if (a === 'tilt' && p.trauma && R.jawT == null) R.tiltTrauma = true; }
+        p.head = a; if (a !== 'neutral') { if (R.headT == null) R.headT = t; R.headKind = a; if (a === 'jaw') { R.jawT = t; R.jawOk = this.patency() >= 0.6; } if (a === 'tilt' && p.trauma && (R.jawT == null || R.jawOk)) { R.tiltTrauma = true; R.tiltWhy = R.jawT == null ? 'first' : 'working'; } }
         return this._busy(1, 'Hands on the head.', () => (a === 'neutral' ? 'The head rolls back to neutral.' : a === 'tilt' ? 'Head tilted back, chin lifted.' : 'Jaw pushed forward. The neck has not moved.'));
       // ---- mouth and nose
       case 'look': this._lift(); return this._busy(2, 'Looking in the mouth.', () => { R.look = this.t; return p.fluid > 0.15 ? 'Vomit pooled in the mouth.' : p.fb > 0 ? (this.ch && this.ch.seen ? 'A lump of food at the back of the throat.' : p.avpu === 'A' ? `${He} will not hold still for you to look.` : 'Nothing to see. The object is out of sight.') : on.opa ? 'Mouth is clear. Oral airway in place.' : 'Mouth is clear.'; });
@@ -456,7 +465,7 @@ export class AirSim {
         if (hand !== 'cannula' && hand !== 'nrb') return this._no('Nothing in your hand goes on the face.');
         if (on.dev) return this._no('There is already oxygen on the face.');
         this._lift();
-        return this._busy(3, hand === 'nrb' ? 'Mask on, strap snug.' : 'Prongs in the nose, loops over the ears.', () => { on.dev = hand; R.devOn = { t: this.t, dev: hand, fill: k.nrbFill, flow: this.o2To(hand) }; if (p.fb > 0) R.devFb = true; this.hand = null; return hand === 'nrb' ? (this.o2To('nrb') > 0 ? 'Non-rebreather on.' : `Non-rebreather on. No oxygen is running. ${He} pulls at the mask.`) : 'Cannula on.'; });
+        return this._busy(3, hand === 'nrb' ? 'Mask on, strap snug.' : 'Prongs in the nose, loops over the ears.', () => { on.dev = hand; R.devOn = { t: this.t, dev: hand, fill: k.nrbFill, flow: this.o2To(hand) }; if (p.fb > 0) R.devFb = true; if (hand === 'nrb' && p.fluid > 0.3 && R.look == null && !R.passes.length && !R.swept) R.devVomit = true; this.hand = null; return hand === 'nrb' ? (this.o2To('nrb') > 0 ? 'Non-rebreather on.' : `Non-rebreather on. No oxygen is running. ${He} pulls at the mask.`) : 'Cannula on.'; });
       case 'takeoff': if (!on.dev) return this._no('No oxygen on the face.'); { const d = on.dev; R.off = { dev: d, flow: this.o2To(d), sat: p.sat, t }; on.dev = null; return this._say(d === 'nrb' ? 'Non-rebreather off.' : 'Cannula off.'); }
       case 'takeout': {
         if (!(on.opa || on.npa || on.sga)) return this._no('No airway is in.');
@@ -482,7 +491,8 @@ export class AirSim {
         return this._busy(3, 'Finger in the mouth.', () => { if (p.fb > 0 && this.ch && this.ch.seen) { if (!(R.look != null && R.look >= this.ch.seenT)) { R.blind++; return 'You sweep without looking. Your finger slides past something.'; } p.fb = 0; R.fbOut = this.t; return 'You hook out a lump of food.'; } if (p.fluid > 0.15) { p.fluid = Math.max(0, p.fluid - 0.15); R.swept++; return p.fluid > 0.15 ? 'You scoop some vomit out. More is pooled deeper.' : 'You scoop the last of the vomit out.'; } R.blind++; return p.fb > 0 ? 'Your finger finds nothing.' : 'Nothing there.'; });
       // ---- chest and body
       case 'pulse': return this._busy(NUM.pulseCheckSec, 'Two fingers on the neck. Count.', () => { R.pulse = this.t; if (p.arrest) return 'No pulse.'; this.known.pulse = rnd(p.hr); return `Pulse at the neck: ${rnd(p.hr)} a minute, ${p.sat < 70 ? 'weak' : 'strong'}.`; });
-      case 'listen': return this._busy(5, 'Stethoscope on the chest.', () => { R.listen = this.t; const lb = this.lastBreath, bagged = lb && this.t - lb.t < 12; if (bagged && (lb.kind === 'good' || lb.kind === 'big')) R.heardT = this.t; if (on.sga) return on.sga.seated && bagged ? 'Air enters both lungs. Nothing over the stomach.' : on.sga.seated ? 'No breath going in to hear.' : 'No air entry. Gurgling over the stomach.'; if (bagged) return lb.kind === 'good' || lb.kind === 'big' ? 'Air enters both lungs with each squeeze.' : 'Very little air entry.'; return p.rr > 0 && p.fb < 1 ? `Breath sounds: ${this.sound().toLowerCase()}.` : 'No breath sounds.'; });
+      case 'listen': { const lb0 = this.lastBreath, going = !!this.sq || this.mode2 === 'partner' && (this.mask || !!on.sga) || (!!lb0 && t - lb0.t <= NUM.listenSec);      // is a breath going in as the stethoscope goes on? Your own or your partner's
+        return this._busy(5, 'Stethoscope on the chest.', () => { R.listen = this.t; const lb = this.lastBreath, bagged = !!lb && (going || this.t - lb.t < 12); if (bagged && (lb.kind === 'good' || lb.kind === 'big')) R.heardT = this.t; if (on.sga) return on.sga.seated && bagged ? 'Air enters both lungs. Nothing over the stomach.' : on.sga.seated ? 'No breath going in to hear.' : 'No air entry. Gurgling over the stomach.'; if (bagged) return lb.kind === 'good' || lb.kind === 'big' ? 'Air enters both lungs with each squeeze.' : 'Very little air entry.'; return p.rr > 0 && p.fb < 1 ? `Breath sounds: ${this.sound().toLowerCase()}.` : 'No breath sounds.'; }); }
       case 'cough': if (!awake) return this._no(`${He} cannot hear you.`); R.cough.push(t); return this._busy(2, '"Keep coughing."', () => (p.fb > 0 && p.fb < 1 ? `${He} keeps coughing, hard.` : p.fb >= 1 ? `${He} tries. Nothing moves.` : `${He} gives a small cough.`));
       case 'blows': case 'thrusts': case 'chestthrusts': {
         if (!awake || lying) return this._no(`${He} is on the floor.`);
@@ -509,9 +519,9 @@ export class AirSim {
     return 'Some is still pooled at the back.';
   }
   // The patient gags on something in the throat. A second try after a gag brings vomit at once.
-  _gag(airway) {
+  _gag(airway, waking) {
     const p = this.pt, R = this.rec, again = R.gagged; R.gagged = true; this.attn++;
-    if (airway) { this.gagging = true; R.gagStart = this.t; R.gagAll = 0; if (again) { R.gagRe++; p.fluid = Math.max(p.fluid, 0.8); return `${p.He} gags again and vomits.`; } return `${p.He} gags and retches on it.`; }
+    if (airway) { this.gagging = true; R.gagStart = this.t; R.gagAll = 0; R.gagReachT = null; R.gagAllow = Math.max(R.gagAllow, waking ? NUM.gagWakeOkSec : NUM.gagOkSec); if (again) { R.gagRe++; p.fluid = Math.max(p.fluid, 0.8); return `${p.He} gags again and vomits.`; } return `${p.He} gags and retches on it.`; }
     p.fluid = Math.min(1.2, p.fluid + 0.3); return `The catheter went too deep. ${p.He} retches and brings up more.`;
   }
   _endBusy() {
@@ -536,19 +546,21 @@ export class AirSim {
     const gas = gBig + gShut + gFast; R.gasBig += gBig; R.gasShut += gShut; R.gasFast += gFast;
     const b = { t: t0, out: rnd(out), lung: rnd(lung), kind, by, path, cls: cls || 'std', duo: this.mode2 === 'duo', o2: this.bagFio2() >= 0.5 };
     // The rhythm is judged between breaths given back to back. A gap filled by another job (a pulse check, an airway going in) is judged as a gap, not as a slow rate.
-    const excused = !!prev && R.busyEnd > prev.t;
+    const excused = !!prev && (R.busyEnd > prev.t || R.actT > prev.t);
     if (prev && dt <= 20) {
-      if (!excused) R.ints.push(dt);
+      if (!excused) R.ints.push(dt); else R.xints.push(dt);
       if (dt < 60 / NUM.rateCrit) R.vfastT += dt;
       if (fast) { R.fastT += dt; R.fastRun += dt; } else R.fastRun = 0;
     } else R.fastRun = 0;
-    if (prev && !excused && this.needVent() && dt >= 60 / NUM.slowRate - 1e-6 && dt <= NUM.gapOkSec) R.slowT += dt;
+    // Too slow is a run of slow intervals back to back. One normal interval ends the run; an interval with a job in it neither adds nor ends it.
+    if (prev && !excused) { if (this.needVent() && dt >= 60 / NUM.slowRate - 1e-6 && dt <= NUM.gapOkSec) { R.slowRun += dt; R.slowN++; if (R.slowRun > R.slowT) { R.slowT = R.slowRun; R.slowBpm = 60 * R.slowN / R.slowRun; } } else { R.slowRun = 0; R.slowN = 0; } }
     this.breaths.push(b); this.lastBreath = b; if (by === 'you') R.yourN++;
     if (kind === 'good') { R.goodN++; if (b.duo && path === 'mask') R.duoN++; if (tube && tube.seated) { R.tubeGood++; if (this.on.co2) R.waveN++; } }
     if (kind === 'big') { R.bigN++; if (cls === 'full') R.fullN++; if (b.duo && path === 'mask') R.duoN++; }
     if (kind === 'good' || kind === 'big') { R.lastGood = t0; if (this.needVent()) { R.gap = 0; R.firstDone = true; } }
+    else if (kind === 'poor' && this.leakyStart && !R.firstDone && this.needVent()) R.gap = 0;      // a mask that cannot seal: a squeeze that moves a little air is the best there is until the tube is in
     if (path === 'mask' && p.fluid > 0.3) R.asp++;
-    if (R.pause != null && tube && lung >= C[0] * p.vt) { R.pauseMax = Math.max(R.pauseMax, t0 - R.pause); R.pause = null; }
+    if (R.pause != null && tube) { R.pauseMax = Math.max(R.pauseMax, t0 - R.pause); R.pause = null; }      // the pause ends at the first squeeze through the tube; whether it lifts the chest is its own line
     if (this.ch && p.fb >= 1) R.tries.push(t0);
     p.stomach += gas;
     if (p.stomach > NUM.stomachMl && R.regurg == null) { R.regurg = this.t; R.regurgWhy = R.gasBig >= R.gasShut && R.gasBig >= R.gasFast ? 'big' : R.gasFast >= R.gasShut ? 'fast' : 'shut'; p.fluid = Math.max(p.fluid, 0.8); p.stomach = 500; this._say(`The belly is tight with air. Vomit wells up in ${p.his} mouth.`, true); return; }
@@ -628,8 +640,8 @@ export class AirSim {
     if (lb && t - lb.t < 10) { R.bagT += dt; const f = this.o2To('bvm'); if (f >= NUM.bvmFlowOk[0]) R.bagO2 = true; else { if (this.o2Avail()) R.bagNoO2T += dt; if (f > 0) R.bagLowT += dt; } }
     if (this.gagging) {
       // Judged from the gag to your hand reaching for the mouth; taking it out takes its own time.
-      const rc = R.reach, reaching = (this.busy && this.busy.kind === 'takeout') || (rc && rc.z === 'mouth' && rc.t >= R.gagStart - 1e-9 && t - rc.t <= NUM.gagOkSec);
-      if (!reaching) { R.gagT += dt; R.gagMax = Math.max(R.gagMax, R.gagT); }
+      const reaching = (this.busy && this.busy.kind === 'takeout') || (R.gagReachT != null && t - R.gagReachT <= NUM.gagOkSec);      // only the first reach after the gag buys time; opening the panel again does not
+      if (!reaching) { R.gagT += dt; R.gagMax = Math.max(R.gagMax, R.gagT); if (R.gagReachT != null) R.gagStall += dt; }
       R.gagAll += dt; if (R.gagAll > NUM.gagVomitSec && !R.gagVomit) { R.gagVomit = true; p.fluid = Math.max(p.fluid, 0.8); this._say(`${p.He} retches again and vomits.`, true); }
     }
     if (on.dev) {
@@ -692,16 +704,18 @@ export class AirSim {
     if (p) {
       if (R.gapFirst > NUM.gapOkSec + NUM.gapFirstExtraSec || R.gapLate > NUM.gapOkSec) add(G.gap(this, 20));
       if (why === 'done' && this.needVent() && this.unvented()) {
-        const since = R.lastGood == null || (R.needT != null && R.lastGood < R.needT - 1) ? null : rnd(this.t - R.lastGood);
-        add(item('Not left without breaths', 25, 0, since == null ? `You finished with ${p.him} not breathing and no breath given.` : !(this.mask || this.on.sga) ? `You finished with ${p.him} not breathing and the mask off the face.` : `You finished ${since} seconds after the last good breath, with nobody ventilating.`, true, 'endvent'));
+        // Judged at the moment Finish was first tapped. Up to 20 seconds since the last breath is a normal pause; 20 to 30 costs points; longer is leaving the patient.
+        const at = R.finT != null ? R.finT : this.t, since = R.lastGood == null || (R.needT != null && R.lastGood < R.needT - 1) ? null : rnd(at - R.lastGood), off = !(this.mask || this.on.sga), left = since == null || off || since > NUM.pauseOkSec;
+        add(item('Not left without breaths', left ? 25 : 10, 0, since == null ? `You finished with ${p.him} not breathing and no breath given.` : off ? `You finished with ${p.him} not breathing and the mask off the face.` : `You finished ${since} seconds after the last good breath, with nobody ventilating.` + (left ? '' : ' Give one more breath, then finish.'), left, 'endvent'));
       }
       const fastN = R.ints.filter(d => d < 60 / NUM.rateOk[1]).length;
       if (R.vfastT >= NUM.hyperCritSec || R.fastT > NUM.fastCritSec) add(item('Not ventilated too fast', 20, 0, R.vfastT >= NUM.hyperCritSec ? `About ${rnd(R.vfastT)} seconds at ${NUM.rateCrit} breaths a minute or more. Fast breaths drop the blood pressure and fill the stomach.` : `About ${rnd(R.fastT)} seconds at ${NUM.fastRate} breaths a minute or more. One breath every 5 to 6 seconds.`, true, 'hyper'));
       else if (!has('rate') && (fastN >= 3 || R.fastT >= NUM.fastCapSec)) add(G.rate(this, 10));
-      if (R.slowT > NUM.slowCritSec) add(item('Not ventilated too slowly', 20, 0, `About ${rnd(R.slowT)} seconds at ${NUM.slowRate} breaths a minute or fewer. One breath every 5 to 6 seconds.`, true, 'hypo'));
+      if (R.slowT > NUM.slowCritSec) add(item('Not ventilated too slowly', 20, 0, `About ${rnd(R.slowBpm)} breaths a minute for ${rnd(R.slowT)} seconds in a row. One breath every 5 to 6 seconds.`, true, 'hypo'));
       const w = R.bigN + R.fullN;
       if (w >= NUM.bigCritN || R.regurg != null) { if (!has('hard')) add(G.volume(this, 20)); } else if (w >= 2) add(G.volume(this, 10));
-      if (R.gagMax > NUM.gagOkSec || R.gagRe) add(G.gag(this, 20));
+      if (R.bigHoldN >= NUM.bigHoldCapN && has('hard')) { const h = find('hard'); if (h.got > 0) { h.got = 0; h.note += ` ${R.bigHoldN} squeezes were held over ${NUM.bigHoldSec} seconds.`; } capA(h); }
+      if (R.gagMax > (R.gagAllow || NUM.gagOkSec) || R.gagRe || R.gagStall > 1) add(G.gag(this, 20));
       if (R.passMax > NUM.suctionMaxSec || R.restBad != null) add(G.suction(this, 15));
       if (R.bagT >= 60 && !R.bagO2 && this.o2Avail()) add(G.bagO2(this, 15));
       if (R.asp > 0) add(capA(item('Mouth cleared before breaths', 15, R.asp === 1 ? 5 : 0, `${R.asp} ${R.asp === 1 ? 'breath was' : 'breaths were'} squeezed in through vomit. Turn and suction first.`, R.asp >= NUM.aspCritN, 'asp'), R.asp >= 2));
@@ -711,8 +725,9 @@ export class AirSim {
       if (R.harmThrust) add(item('No blows or thrusts without need', 15, 0, `Blows or thrusts were given ${times(R.harmThrust)} to a patient who could still move air.`, false, 'thrust'));
       if (R.harmComp) add(item('No compressions on a beating heart', 15, 0, R.harmCompBr ? `Compressions were given ${times(R.harmComp)} to a patient who was breathing, with a pulse.` : `Compressions were given ${times(R.harmComp)} to a patient with a pulse and no blocked airway.`, R.harmCompBr > 0 || R.harmComp >= 2, 'comp'));
       if (R.blind) add(capA(item('No blind finger sweep', 10, 0, `A finger went in ${times(R.blind)} with nothing in sight. Sweep only what you can see.`, R.blind >= NUM.blindCritN, 'blind')));
-      if (p.trauma && (R.spine || R.tiltTrauma)) add(item('Spine kept in line', 15, 0, R.spine ? 'After a fall, he was rolled without a log-roll. The neck may be broken.' : 'After a fall, the head was tilted before a jaw thrust was tried. The neck may be broken.', true, 'spine'));
+      if (p.trauma && (R.spine || R.tiltTrauma)) add(item('Spine kept in line', 15, 0, R.spine ? 'After a fall, he was rolled without a log-roll. The neck may be broken.' : R.tiltWhy === 'working' ? 'After a fall, the head was tilted though the jaw thrust was keeping the airway open. The neck may be broken.' : 'After a fall, the head was tilted before a jaw thrust was tried. The neck may be broken.', true, 'spine'));
       if (R.deep) add(capA(item('Suction catheter measured', 10, 0, 'The catheter went in without a measured depth.', false, 'deep')));
+      if (R.devVomit) add(capA(item('Mouth checked before the mask', 10, 0, 'An oxygen mask went on over vomit in the mouth, with no look and no suction first.', false, 'devvomit')));
       if (R.devFb) add(capA(item('Nothing on the face of a choking patient', 10, 0, 'An oxygen mask went on while she was still choking. It gets in the way of a cough.', false, 'devfb')));
       if (R.dryNpa) add(item('Nasal airway lubricated', 5, 0, 'It went in dry and the nose bled.', false, 'dry-npa'));
       if (R.respond == null && p.avpu0 !== 'A') add(capA(item('Response checked', 5, 0, 'Nobody checked how the patient responds. Tap, shout, pinch.', false, 'respond')));
@@ -725,7 +740,8 @@ export class AirSim {
     const caps = items.filter(i => i.cap != null && i.got < i.pts), pct = caps.length ? Math.min(raw, ...caps.map(i => i.cap)) : raw;
     const crits = items.filter(i => i.crit && i.got < i.pts * 0.5), pass = pct >= 80 && !crits.length;
     const letter = crits.length ? 'F' : pct >= 90 ? 'A' : pct >= 80 ? 'B' : pct >= 70 ? 'C' : 'F';
-    return { items, pct, pass, letter, crits, caps, seconds: rnd(this.t), minSpo2: R.minSat == null ? null : clamp(rnd(R.minSat), 0, 100), reason: why || 'open' };
+    const held = caps.length && raw > pct ? caps.reduce((a, i) => (i.cap < a.cap ? i : a)) : null;      // the line that actually held the score down, if any did
+    return { items, pct, pass, letter, crits, caps, held, raw, seconds: rnd(this.t), minSpo2: R.minSat == null ? null : clamp(rnd(R.minSat), 0, 100), reason: why || 'open' };
   }
   rising() { const h = this.hist, n = h.length; return n > 20 && this.pt.sat - h[n - 21] >= 1; }
   // Seconds since the clocks started: your first hands on the patient, or a short grace after the call began.
@@ -869,15 +885,21 @@ const G = {
       (first ? `First breath that lifted the chest: ${a} seconds after you reached the patient.` : `Longest stretch with no breath that lifted the chest: ${b} seconds.`) + (over > ok ? ` Keep it under ${first ? ok + X : ok}.` : ''), over > NUM.gapCritSec, 'gap');
   },
   rate(s, pts) {
-    const d = s.rec.ints, n = d.length; if (n < 3) return item('Rate 10 to 12 a minute', pts, 0, 'Too few breaths in a row to judge a rate.', false, 'rate');
-    const lo = 60 / NUM.rateOk[1], hi = 60 / NUM.rateOk[0], ok = d.filter(x => x >= lo - 1e-6 && x <= hi + 1e-6).length / n, fast = d.filter(x => x < lo).length, avg = rnd(60 / (d.reduce((a, x) => a + x, 0) / n));
+    const d = s.rec.ints, n = d.length, x = s.rec.xints, lo = 60 / NUM.rateOk[1], hi = 60 / NUM.rateOk[0];
+    if (n < 3) {
+      // breaths fitted between other jobs: no back-to-back run to time, so judge only that none came too fast
+      if (n + x.length >= 3 && !d.concat(x).some(v => v < lo)) return item('Rate 10 to 12 a minute', pts, pts, 'Breaths were kept going between jobs, none too fast.', false, 'rate');
+      return item('Rate 10 to 12 a minute', pts, 0, 'Too few breaths in a row to judge a rate.', false, 'rate');
+    }
+    const okN = d.filter(x => x >= lo - 1e-6 && x <= hi + 1e-6).length, ok = n - okN <= 1 ? 1 : okN / n,      /* one stray interval never costs marks */ fast = d.filter(x => x < lo).length, avg = rnd(60 / (d.reduce((a, x) => a + x, 0) / n));
     return item('Rate 10 to 12 a minute', pts, ok >= 0.8 ? pts : ok >= 0.5 ? pts / 2 : 0, `About ${avg} breaths a minute.` + (ok >= 0.8 ? '' : fast >= n - fast - rnd(ok * n) ? ' Often too fast: one breath every 5 to 6 seconds.' : ' Often too slow: one breath every 5 to 6 seconds.'), false, 'rate');
   },
   volume(s, pts) {
     const R = s.rec, n = s.breaths.length, big = R.bigN, w = big + R.fullN, vom = R.regurg != null, crit = w >= NUM.bigCritN || vom, why = R.regurgWhy;
     const note = vom ? (why === 'big' ? 'Too much air went in. The stomach filled and the patient vomited. Shorter squeezes.' : why === 'fast' ? 'The breaths came too fast. The stomach filled and the patient vomited.' : 'Air was squeezed in with the airway not opened. The stomach filled and the patient vomited.')
       : big ? `${big} of ${n} breaths were too big.${R.fullN ? ` ${R.fullN === 1 ? 'One' : R.fullN} emptied the whole bag.` : ''} Let go when the chest lifts.` : n ? 'No breath was too big.' : 'No breaths were given.';
-    return item('Just enough air to lift the chest', pts, crit || !n ? 0 : w <= 1 ? pts : w <= 3 ? pts / 2 : 0, note, crit, 'hard');
+    const held = R.bigHoldN >= NUM.bigHoldCapN;
+    return capA(item('Just enough air to lift the chest', pts, crit || !n || held ? 0 : w <= 1 ? pts : w <= 3 ? pts / 2 : 0, note + (held && !vom ? ` ${R.bigHoldN} squeezes were held over ${NUM.bigHoldSec} seconds.` : ''), crit, 'hard'), held);
   },
   rise(s, pts, need) { const g = s.rec.goodN, big = s.rec.bigN; return item('Chest seen to rise', pts, g >= need ? pts : g >= need / 2 ? pts / 2 : 0, g ? `${g} ${g === 1 ? 'breath' : 'breaths'} lifted the chest well.` + (g < need ? ` This call asks for ${need}.` : '') : big ? `No breath was the right size. ${big} lifted the chest too high.` : 'No breath lifted the chest.'); },
   bagO2(s, pts) {
@@ -911,10 +933,18 @@ const G = {
     const what = a.kind === 'opa' ? 'oral' : 'nasal';
     if (a.kind === 'opa' && kind && p.gag) return item(L, pts, 0, 'An oral airway was left in a patient who gags. A nasal airway is tolerated.');
     if (a.given) return item(L, pts, pts, `The ${what} airway was already in when you took over.`);
+    // sized by elimination: the sizes either side were both held to the face and seen not to fit
+    const others = Object.keys(ITEMS).filter(k => ITEMS[k].kind === a.kind && ITEMS[k].size !== a.size), elim = !a.measured && a.sizeOk && others.length > 0 && others.every(k => s.measured[k]);
+    if (elim) a = Object.assign({}, a, { measured: true });
     const got = pts * (0.4 + (a.sizeOk ? 0.3 : 0) + (a.measured ? (a.kind === 'npa' ? 0.15 : 0.3) : 0) + (a.kind === 'npa' && a.lubed ? 0.15 : 0));
-    return capA(item(L, pts, got, `The ${what} airway was ${a.sizeOk ? 'the right size' : 'the wrong size'}, ${a.measured ? 'measured first' : 'not measured'}${a.kind === 'npa' ? (a.lubed ? ', lubricated' : ', not lubricated') : ''}.`), !a.sizeOk || !a.measured);
+    return capA(item(L, pts, got, `The ${what} airway was ${a.sizeOk ? 'the right size' : 'the wrong size'}, ${elim ? 'sized against the other two' : a.measured ? 'measured first' : 'not measured'}${a.kind === 'npa' ? (a.lubed ? ', lubricated' : ', not lubricated') : ''}.`), !a.sizeOk || !a.measured);
   },
-  gag(s, pts) { const R = s.rec, m = rnd(R.gagMax), crit = R.gagRe > 0 || R.gagMax > NUM.gagCritSec; return capA(item('Airway out at the first gag', pts, crit ? 0 : m <= NUM.gagOkSec ? pts : pts / 2, R.gagRe ? 'The oral airway was pushed back in after a gag, and the patient vomited.' : m ? `The patient gagged on it for ${m} seconds before you reached to take it out.` : 'Nothing was left in a gagging throat.', crit, 'gag')); },
+  gag(s, pts) {
+    const R = s.rec, m = rnd(R.gagMax), stall = R.gagStall > 1, crit = R.gagRe > 0 || R.gagMax > NUM.gagCritSec;
+    const note = R.gagRe ? 'The oral airway was pushed back in after a gag, and the patient vomited.' : stall ? `You reached for the mouth, then left the airway in a gagging throat ${rnd(R.gagStall)} seconds more.` : m ? `The patient gagged on it for ${m} seconds before you reached to take it out.` : 'Nothing was left in a gagging throat.';
+    // a slow reach costs points; only past gagCapSec, or reaching and then leaving it in, holds the call below an A
+    return capA(item('Airway out at the first gag', pts, crit ? 0 : R.gagMax <= (R.gagAllow || NUM.gagOkSec) && !stall ? pts : pts / 2, note, crit, 'gag'), crit || R.gagMax > NUM.gagCapSec || stall);
+  },
   suction(s, pts) {
     const R = s.rec, raw = R.passMax, m = rnd(raw), lim = NUM.suctionMaxSec, L = `No suction pass over ${lim} seconds`, rest = R.restBad;
     if (!R.passes.length) return item(L, pts, 0, 'No suction was done.', false, 'suction');
@@ -924,9 +954,11 @@ const G = {
   sat(s, pts, lo, hi) {
     const R = s.rec, L = 'SpO2 on target at the end', tgt = hi ? `${lo} to ${hi}%` : `${lo}% or more`;
     if (!R.probeEver) return capA(item(L, pts, 0, 'No oximeter was ever put on. Nothing showed the SpO2.', false, 'sat'));
-    if (s.needVent() && s.unvented()) return item(L, pts, 0, 'The patient was not breathing and nobody was ventilating at the end.', false, 'sat');
+    if (s.needVent() && s.leftAtEnd()) return item(L, pts, 0, 'The patient was not breathing and nobody was ventilating at the end.', false, 'sat');
     const read = s.spo2() != null, v = s.seen(), end = read ? `The oximeter read ${v}% at the end.` : s.on.probe ? `The oximeter had not settled. SpO2 was about ${v}% at the end.` : `The oximeter was off at the end. SpO2 was about ${v}%.`;
     if (hi && v > hi) return item(L, pts, v <= hi + 2 ? pts / 2 : 0, `${end} The target here is ${tgt}.`, false, 'sat');
+    // a reading that lags behind a fast climb is not a settled reading: with an upper limit, the patient's real level decides
+    if (hi && read && rnd(s.pt.sat) > hi) { const tr = rnd(s.pt.sat); return item(L, pts, tr <= hi + 2 ? pts / 2 : 0, `The oximeter read ${v}% and was still climbing fast, past ${hi}%. Wait for it to settle. The target here is ${tgt}.`, false, 'sat'); }
     return item(L, pts, v >= lo ? pts : v >= lo - 3 && s.rising() ? pts / 2 : 0, end + (v >= lo ? '' : ` The target is ${tgt}.`), false, 'sat');
   },
   // Oxygen at the end. Where the call is not about oxygen, a steady on-target reading on room air needs none.
@@ -981,7 +1013,7 @@ export const SCENARIOS = [
       s.sheet = { psi: null, psiAt: 0, psiCyl: null, min: null, decide: null, field: null, buf: '' };
     },
     hint(s) {
-      const k = s.kit, sh = s.sheet, T = s.task, R = s.rec;
+      const k = s.kit, sh = sheetOf(s), T = s.task, R = s.rec;
       if (!checkOk.psi(s)) {
         if (s.gauge < 100) { const h = gSupply(s); if (h) return h.want === 'valve' && !k.valve ? H('Open the valve. Watch the gauge needle.', 'valve') : h; }
         return KEYIN('Read the needle. Write the pressure.', 'psi', round50(s.gauge));
@@ -997,7 +1029,7 @@ export const SCENARIOS = [
       return FIN('Sheet done. Valve closed, gauge at zero. Finish.');
     },
     grade(s) {
-      const k = s.kit, sh = s.sheet, T = s.task, R = s.rec, ref = checkRef(s), min = checkMin(s), right = checkRight(s), read = sh.psi != null, live = sh.psiAt > 50;
+      const k = s.kit, sh = sheetOf(s), T = s.task, R = s.rec, ref = checkRef(s), min = checkMin(s), right = checkRight(s), read = sh.psi != null, live = sh.psiAt > 50;
       const swapped = sh.psiCyl ? k.cyl.id !== sh.psiCyl : k.cyl.id !== 'A', ready = !k.valve && k.reg.on && k.reg.p <= 20 && k.flow === 0, running = k.valve && k.reg.on && k.flow > 0, dm = sh.min == null ? null : Math.abs(sh.min - min);
       return [
         // judged against the needle at the moment the reading was written; a number written with the valve closed was not read off anything
@@ -1152,8 +1184,8 @@ export const SCENARIOS = [
       const p = s.pt, R = s.rec, d = R.nalox[s.needDoses - 1], on = NUM.naloxone[s.kit.nalox.route].onsetSec;
       if (d && s.t >= d.t + on && p.opioid > 0) {
         const was = p.opioid; p.opioid = Math.max(0, p.opioid - dt / 40); p.rr = 4 + 10 * (1 - p.opioid); p.depth = 0.5 + 0.4 * (1 - p.opioid);
-        if (was >= 0.4 && p.opioid < 0.4) { p.avpu = 'P'; p.gag = true; s.known.avpu = 'P'; if (s.on.opa || s.on.sga) s._say(s._gag(true)); else s._say('He stirs and takes a deep breath.', true); }
-        if (was >= 0.1 && p.opioid < 0.1) { p.avpu = 'V'; s.known.avpu = 'V'; s._say('He opens his eyes and breathes steadily.', true); }
+        if (was >= 0.4 && p.opioid < 0.4) { p.avpu = 'P'; p.gag = true; s.known.avpu = 'P'; if (s.on.opa || s.on.sga) s._say(s._gag(true, true)); else s._say('He stirs and takes a deep breath.', true); }
+        if (was >= 0.1 && p.opioid < 0.1) { s.rec.wokeT = s.t; p.avpu = 'V'; s.known.avpu = 'V'; s._say('He opens his eyes and breathes steadily.', true); }
       }
     },
     hint(s) {
@@ -1185,7 +1217,7 @@ export const SCENARIOS = [
     },
     grade(s) {
       const p = s.pt, R = s.rec, n = R.nalox.length, early = R.nalox.some((d, i) => i > 0 && d.t - R.nalox[i - 1].t < NUM.naloxEarlySec), woke = p.opioid < 0.1, D = NUM.naloxone[s.kit.nalox.route];
-      const first = R.nalox[0], b4 = first ? s.breaths.filter(b => b.t < first.t && b.kind !== 'none').length : 0, bagged = woke && (s.mask || s.mode2 === 'partner');
+      const first = R.nalox[0], b4 = first ? s.breaths.filter(b => b.t < first.t && b.kind !== 'none').length : 0, bagged = woke && s.mask && (s.mode2 === 'partner' || (s.lastBreath != null && s.t - s.lastBreath.t <= NUM.endVentSec));      // a mask resting on the face with no squeeze is not bagging
       return [
         G.checks(s, 10), G.gap(s, 20), G.adjunct(s, 5), G.bagO2(s, 10),
         capA(item('Breaths before the drug', 10, !n ? 0 : b4 >= 2 ? 10 : 0, !n ? 'No naloxone was given.' : b4 >= 2 ? `${b4} breaths went in before the naloxone.` : 'Naloxone went in before he was being ventilated. Air first: the drug takes minutes.'), n > 0),
@@ -1205,7 +1237,8 @@ export const SCENARIOS = [
     tick(s) {
       const p = s.pt, R = s.rec, c = s.ch;
       // A good cough clears it, but never so soon that there was no time to ask and encourage. Blows or thrusts she did not need make it slower.
-      if (s.variant === 'mild') { if (p.fb > 0 && !s.busy && s.t >= (R.harmThrust ? NUM.chokeSlowSec : NUM.chokeClearSec)) { p.fb = 0; R.fbOut = s.t; s._say(R.harmThrust ? 'At last a piece of bread comes up. She is shaken and sore.' : 'A piece of bread flies out. She breathes, then laughs shakily.', true); } return; }
+      if (s.variant === 'mild') { const seenT = R.ask != null ? R.ask : R.cough.length ? R.cough[0] : null, due = R.harmThrust ? NUM.chokeSlowSec : seenT != null ? Math.max(NUM.chokeClearSec, seenT + 3) : NUM.chokeClearSec + NUM.chokeWaitSec;      /* she keeps coughing a while longer if nobody has spoken to her yet, so a slow reader can still ask */
+        if (p.fb > 0 && !s.busy && s.t >= due) { p.fb = 0; R.fbOut = s.t; s._say(R.harmThrust ? 'At last a piece of bread comes up. She is shaken and sore.' : 'A piece of bread flies out. She breathes, then laughs shakily.', true); } return; }
       if (p.avpu === 'A' && p.fb >= 1 && !s.busy && (R.sets.length >= 2 || p.sat < 78)) { p.avpu = 'U'; p.gag = false; p.pos = 'supine'; p.rr = 0; p.depth = 0; c.downT = s.t; s.known.avpu = 'U'; s._say('She goes limp. You lower her to the floor.', true); }
       if (c.downT != null && p.fb >= 1 && R.comps.length >= 2 && !c.seen) { c.seen = true; c.seenT = s.t; }
       if (p.fb === 0 && !c.back && c.downT != null) { const n = s.breaths.filter(b => b.t > R.fbOut && (b.kind === 'good' || b.kind === 'big')).length; if (n >= 2 && !s.sq) { c.back = true; p.rr = 16; p.depth = 0.85; p.avpu = 'P'; p.gag = true; s.known.avpu = 'P'; s._say('She coughs, then pulls in a breath of her own.', true); } }
@@ -1272,7 +1305,7 @@ export const SCENARIOS = [
     open: s => `${s.pt.name}, ${s.pt.age}, about ${s.pt.kg} kg. A firefighter is compressing. The bag-mask leaks and the belly is swelling.`,
     setup(s) {
       const k = s.kit; patient(s, 'sga', { kg: pick(s, [45, 72, 105]), avpu: 'U', rr: 0, depth: 0, arrest: true, pulse: false, hardSeal: 0.65, stomach: 700, hr0: 0, spo2: 70 }); const p = s.pt;
-      p.head = 'tilt'; s.on.opa = p.size.opa; s.mask = true; k.valve = true; k.reg.p = k.cyl.psi; k.tube = 'bvm'; k.flow = NUM.bvmFlow; s.known.avpu = 'U'; s.rec.respond = s.rec.pulse = 0; s.rec.headT = 0; s.rec.headKind = 'tilt'; s.shallowFirst = s.variant === 'shallow';
+      p.head = 'tilt'; s.on.opa = p.size.opa; s.mask = true; k.valve = true; k.reg.p = k.cyl.psi; k.tube = 'bvm'; k.flow = NUM.bvmFlow; s.known.avpu = 'U'; s.rec.respond = s.rec.pulse = 0; s.rec.headT = 0; s.rec.headKind = 'tilt'; s.shallowFirst = s.variant === 'shallow'; s.leakyStart = true;
     },
     hint(s) {
       const p = s.pt, R = s.rec, on = s.on, id = 'sga' + p.size.sga;
@@ -1280,28 +1313,30 @@ export const SCENARIOS = [
       if (on.dev) return H('He is not breathing. Take that off his face.', 'takeoff');
       if (on.sga) {
         if (on.sga.size !== p.size.sga) return H('Wrong size for this weight. Take it out.', 'takeout');
-        if (s.mode2 === 'partner') return H('Take the bag back to check the tube.', 'handover');
+        const bag = () => (s.mode2 === 'partner' ? WAIT('Your partner squeezes. Watch the chest.') : gBag(s));      // the partner may bag through the tube while you prove it
         const tried = s.breaths.some(b => b.path === 'tube' && b.t >= R.sgaIn);
-        if (!on.sga.seated) return tried ? H('No rise, air at the mouth. Push it in to the mark.', 'seat') : gBag(s);
+        if (!on.sga.seated) return tried ? H('No rise, air at the mouth. Push it in to the mark.', 'seat') : bag();
         if (!on.co2) return H('Fit the CO2 adapter on the tube.', 'co2');
-        if (R.waveN < 2) return gBag(s);
-        if (R.heardT == null || R.heardT < R.seatT) { const lb = s.lastBreath; return lb && s.t - lb.t < 6 ? H('Waveform seen. Listen: both lungs, then stomach.', 'listen') : gBag(s); }
+        if (R.waveN < 2) return bag();
+        if (R.heardT == null || R.heardT < R.seatT) { const lb = s.lastBreath; return s.mode2 === 'partner' || (lb && s.t - lb.t < NUM.listenSec - 8) ? H('Waveform seen. Listen: both lungs, then stomach.', 'listen') : gBag(s); }
         if (!on.strap) return H('Confirmed. Strap the tube in place.', 'strap');
-        if (R.tubeGood < 4 || R.ints.length < 4) return gBag(s);
+        if (R.tubeGood < 4 || R.ints.length + R.xints.length < 4) return bag();
         return FIN('Tube in, confirmed, secured. Finish.');
       }
+      // keep the bag going while the tube is made ready: back to the bag whenever the last squeeze is getting old
+      if (s.mask && s.mode2 !== 'partner' && !s.sq && (R.lastSq == null || s.t - R.lastSq > PLAY.beatSec + 1)) return H('Keep squeezing while you get the tube ready.', 'bag', { hold: PLAY.beatHoldSec });
       if (!s.lubed[id]) return USE(`About ${p.kg} kg: size ${p.size.sga}. Lubricate it.`, id, 'lube');
       if (on.opa) return H('Take the oral airway out.', 'takeout');
       return USE('Slide it in along the roof of the mouth.', id, 'insert');
     },
     grade(s) {
-      const p = s.pt, R = s.rec, on = s.on, a = R.adj.filter(x => x.kind === 'sga'), last = a[a.length - 1], pm = rnd(R.idleMax), P = NUM.pauseOkSec;
+      const p = s.pt, R = s.rec, on = s.on, a = R.adj.filter(x => x.kind === 'sga'), last = a[a.length - 1], pm = rnd(Math.max(R.pauseMax, R.pause != null ? s.t - R.pause : 0)), P = NUM.pauseOkSec;
       const conf = on.co2 && R.waveN >= 2, heard = R.heardT != null && R.seatT != null && R.heardT >= R.seatT;
       return [
         item('Right size for the weight', 15, last && last.sizeOk ? 15 : 0, !last ? 'No airway tube was placed.' : last.sizeOk ? `Size ${last.size} for about ${p.kg} kg, as the pack says.` : `Size ${last.size} went in. The pack says size ${p.size.sga} for about ${p.kg} kg.`),
         item('Lubricated', 5, last && last.lubed ? 5 : 0, !last ? 'No airway tube was placed.' : last.lubed ? 'It was lubricated before it went in.' : 'It went in dry.'),
-        // every stretch with no squeeze of the bag counts, the wait before the tube as much as the time to place it
-        item(`Breaths paused under ${P} seconds`, 20, !last ? 0 : pm <= P ? 20 : pm <= P * 2 ? 10 : 0, !last ? 'No airway tube was placed.' : `Longest stretch with no squeeze of the bag: ${pm} seconds.` + (pm > P ? ' Keep squeezing until the tube is ready to go in.' : ''), !!last && pm > P * 2, 'pause'),
+        // the pause to place it: from the mask coming off the face to the first breath through the tube. Time before that is judged by the no-breath line.
+        item(`Breaths paused under ${P} seconds`, 20, !last ? 0 : pm <= P ? 20 : pm <= P * 2 ? 10 : 0, !last ? 'No airway tube was placed.' : `From mask off to the first breath through the tube: ${pm} seconds.` + (pm > P ? ' Have the tube ready before the mask comes off.' : ''), !!last && pm > P * 2, 'pause'),
         item('Chest rises through the tube', 15, R.tubeGood >= 4 ? 15 : R.tubeGood ? 8 : 0, R.tubeGood ? `${R.tubeGood} ${R.tubeGood === 1 ? 'breath' : 'breaths'} lifted the chest through the tube.` : 'No breath through the tube lifted the chest.', !!last && !R.tubeGood),
         capA(item('CO2 waveform seen', 15, conf ? 15 : 0, conf ? 'The waveform showed with each breath.' : on.co2 ? 'The adapter was on but no waveform was seen.' : 'The CO2 adapter was never fitted. A waveform is the best proof.')),
         capA(item('Both lungs heard', 10, heard ? 10 : 0, heard ? 'Air heard on both sides, nothing over the stomach.' : R.listen == null ? 'Nobody listened to the chest.' : R.seatT == null || R.listen < R.seatT ? 'You listened before the tube was seated, not after.' : 'You listened with no breath going in. There was nothing to hear.')),
@@ -1344,12 +1379,14 @@ export const SCENARIOS = [
     } },
 ];
 // The check sheet is judged against the needle at the moment the pressure was written down.
-const checkRef = s => { const sh = s.sheet; return sh.psiAt > 50 ? round50(sh.psiAt) : s.gauge > 50 ? round50(s.gauge) : s.task.psi0; };
+// The check is graded on the sheet as it stood when the cylinder was changed: a later reading of the new cylinder is not the old one's answer.
+const sheetOf = s => { const sh = s.sheet, z = s.sheetAtSwap; if (!z) return sh; return { psi: z.psi != null ? z.psi : sh.psi, psiAt: z.psi != null ? z.psiAt : sh.psiAt, psiCyl: z.psi != null ? z.psiCyl : sh.psiCyl, min: z.min != null ? z.min : sh.min, decide: z.decide != null ? z.decide : sh.decide }; };
+const checkRef = s => { const sh = sheetOf(s); return sh.psiAt > 50 ? round50(sh.psiAt) : s.gauge > 50 ? round50(s.gauge) : s.task.psi0; };
 const checkMin = s => wholeMinutes(checkRef(s), s.task.factor, s.task.flow);
 const checkRight = s => (checkMin(s) >= s.task.need ? 'keep' : 'swap');
 const checkOk = {
-  psi: s => { const sh = s.sheet; return sh.psi != null && sh.psiAt > 50 && Math.abs(sh.psi - sh.psiAt) <= NUM.gaugeTolPsi; },
-  min: s => s.sheet.min != null && Math.abs(s.sheet.min - checkMin(s)) <= 1,
+  psi: s => { const sh = sheetOf(s); return sh.psi != null && sh.psiAt > 50 && Math.abs(sh.psi - sh.psiAt) <= NUM.gaugeTolPsi; },
+  min: s => sheetOf(s).min != null && Math.abs(sheetOf(s).min - checkMin(s)) <= 1,
 };
 
 // A bare kit and a healthy sleeping adult: used by the tests to check the equipment on its own.

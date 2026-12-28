@@ -42,7 +42,7 @@ function drawCalls() {
 function drawBests() {
   PF.listAttempts().then(({ rows }) => {
     SCENARIOS.forEach(sc => {
-      const mine = rows.filter(r => r.patient === 'air:' + sc.id), cell = qs(`[data-best="${sc.id}"]`); if (!cell) return;
+      const mine = rows.filter(r => r.patient === 'air:' + sc.id && (S.mode !== 'exam' || r.mode === 'exam')), cell = qs(`[data-best="${sc.id}"]`); if (!cell) return;
       if (!mine.length) { cell.textContent = ''; return; }
       const best = mine.reduce((a, r) => (r.pct > a.pct ? r : a), mine[0]);
       cell.className = 'best' + (best.passed ? '' : ' no'); cell.innerHTML = `<b>${best.pct}%</b>best`;
@@ -130,14 +130,14 @@ function startHold(b, pid) {
   const sim = S.sim, kind = b.dataset.hold; if (!sim || S.done || S.hold || !HOLD[kind]) return;
   S.skipClick = b;
   if (refuse(sim.act(HOLD[kind][0]))) { refresh(); return; }
-  S.hold = { el: b, kind, until: null }; b.classList.add('hold'); setSpeed(1);
-  try { b.setPointerCapture(pid); } catch (e) { /* older browsers */ }
+  S.hold = { el: b, kind, until: null, pid: pid == null ? null : pid }; b.classList.add('hold'); setSpeed(1);
+  if (typeof pid === 'number') try { b.setPointerCapture(pid); } catch (e) { /* older browsers */ }
   refresh();
 }
 function endHold() {
   const h = S.hold, sim = S.sim; if (!h) return; S.hold = null; h.el.classList.remove('hold');
   if (sim && !sim.over) { sim.act(HOLD[h.kind][1]); if (h.kind === 'suck') closeSheet(); }
-  setTimeout(() => { S.skipClick = null; }, 60);
+  setTimeout(() => { S.skipClick = null; }, 60); S.heldEl = h.el; S.heldAt = performance.now();
   if (sim && !S.done) refresh();
 }
 
@@ -145,11 +145,13 @@ function endHold() {
 const XBTN = '<button type="button" class="sh-x" data-w="sheet:close" aria-label="Close"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12"/></svg></button>';
 function openSheet(sh) {
   const a = document.activeElement; if (!S.sheet) S.opener = a && a !== document.body && !$('sheet').contains(a) ? a : null;
+  if (sh.kind === 'finish' && S.sim) S.sim.act('finishAsk');                       // the end of the call is judged from this tap, not from the second one
   S.sheet = sh; S.sheetSig = ''; drawSheet(); $('sheet').hidden = false; if (!S.fromScript) $('sheet').focus({ preventScroll: true }); glow();
 }
 // Closing a sheet hands the keyboard back to the button that opened it.
 function closeSheet(quiet) {
   const was = S.sheet, op = S.opener; S.sheet = null; S.sheetSig = ''; S.opener = null; $('sheet').hidden = true;
+  if (was && was.kind === 'finish' && S.sim && !S.sim.over) S.sim.act('finishNo');
   if (was && !quiet && !S.fromScript && op && op.isConnected && op.getClientRects().length) op.focus({ preventScroll: true });
 }
 function drawSheet() {
@@ -360,7 +362,7 @@ function finishCase() {
   const head = r.reason === 'arrest' ? 'Patient lost' : r.reason === 'time' && !r.pass ? 'Out of time' : r.pass ? 'Pass' : 'Not yet';
   const li = i => `<li class="${i.got >= i.pts ? 'ok' : i.got > 0 ? 'part' : 'miss'}${i.crit && i.got < i.pts * 0.5 ? ' crit' : ''}"><span class="mk"></span><div><b>${esc(i.label)}</b><small>${esc(i.note)}</small></div><span class="pt">${i.got}/${i.pts}</span></li>`;
   const good = r.items.filter(i => i.got >= i.pts), bad = r.items.filter(i => i.got < i.pts);
-  $('debriefCard').innerHTML = `<div class="grade ${r.pass ? 'pass' : 'fail'}"><div class="g">${r.letter}</div><div><h2 id="dbTitle">${head} · ${r.pct}%</h2><p>${esc(c.title)} · ${S.mode === 'guided' ? 'practice' : 'test'}${r.crits.length ? '<br>A critical item was missed. That fails the call.' : !r.pass ? '<br>80% passes.' : r.caps && r.caps.length ? `<br>Held at ${NUM.capPct}% by: ${esc(r.caps[0].label)}.` : ''}</p></div></div>
+  $('debriefCard').innerHTML = `<div class="grade ${r.pass ? 'pass' : 'fail'}"><div class="g">${r.letter}</div><div><h2 id="dbTitle">${head} · ${r.pct}%</h2><p>${esc(c.title)} · ${S.mode === 'guided' ? 'practice' : 'test'}${r.crits.length ? '<br>A critical item was missed. That fails the call.' : !r.pass ? '<br>80% passes.' : r.held ? `<br>Held at ${r.held.cap}% by: ${esc(r.held.label)}.` : ''}</p></div></div>
     <div class="stats"><div>Time<b>${fmtT(r.seconds)}</b></div><div>Lowest SpO₂ shown<b>${r.minSpo2 == null ? '–' : r.minSpo2 + '%'}</b></div></div>
     ${bad.length ? `<h3>To fix</h3><ul class="sc">${bad.map(li).join('')}</ul>` : ''}${good.length ? `<h3>Done right</h3><ul class="sc">${good.map(li).join('')}</ul>` : ''}
     <p class="pol">The numbers here are common teaching values. On the road, follow your own protocols.</p>
@@ -385,20 +387,23 @@ async function follow(spec, o) {
   const sim = S.sim, t0 = performance.now(), max = (o.maxSec || 300) * 1000; let idle = 0, clicks = 0;
   const add = s => { const l = steps[steps.length - 1]; if (l && l[0] === s) l[1]++; else steps.push([s, 1]); };
   const list = () => steps.map(s => s[0] + (s[1] > 1 ? ' x' + s[1] : ''));
+  const mine = () => S.sim === sim && S.fromScript;                               // the learner quit, or started a call of their own: hands off
+  const gone = () => ({ spec, left: true, stuck: 'the call was closed', steps: list() });
   while (!sim.over && performance.now() - t0 < max) {
-    await zz(o.pace || 80); if (sim.over) break; glow();
+    await zz(o.pace || 80); if (!mine()) return gone(); if (sim.over) break; glow();
     const n = [...document.querySelectorAll('.want')].find(x => x.getClientRects().length && !x.disabled), h = S.hint;
     if (n) {
       add((n.getAttribute('aria-label') || n.textContent || n.dataset.w || '').trim().replace(/\s+/g, ' ')); idle = 0;
       if (n.dataset.hold === 'bag') {                                               // the bag is pressed and held about a second, as a thumb would
         if (S.hold) continue;
         n.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0 }));
-        if (S.hold) { S.hold.until = sim.t + (o.hold || 1); while (S.hold && !sim.over && performance.now() - t0 < max) await zz(8); } else S.skipClick = null;
+        if (S.hold) { S.hold.until = sim.t + (o.hold || 1); while (S.hold && mine() && !sim.over && performance.now() - t0 < max) await zz(8); if (!mine()) return gone(); } else S.skipClick = null;
       } else n.click(); if (o.clicks && ++clicks >= o.clicks) { refresh(); return { spec, stopped: clicks, steps: list() }; } continue;
     }
     if (h && h.wait) { idle = 0; continue; }
     if (++idle > 50) return { spec, stuck: 'nothing glows for: ' + (h ? h.t + ' [' + sim.next(h) + ']' : 'no hint'), steps: list() };
   }
+  if (!mine()) return gone();
   if (!sim.over) return { spec, stuck: 'timeout at: ' + (S.hint ? S.hint.t : ''), steps: list() };
   if (!S.done) finishCase();
   const r = sim.score();
@@ -411,7 +416,7 @@ async function auto(what) {
   const list = what === 'all' ? all : what.split(','), res = [];
   for (const spec of list) {
     const r = await follow(spec, { clicks: +Q.get('clicks') || 0, seed: seed0 != null ? seed0 : 1 }); res.push(r);
-    if (r.stopped) { out.hidden = true; document.title = 'AIRWAY AUTO STOP ' + spec; return res; }
+    if (r.stopped || r.left) { out.hidden = true; document.title = 'AIRWAY AUTO STOP ' + spec; return res; }
     out.textContent = res.map(x => `${x.spec}: ${x.stuck ? 'STUCK ' + x.stuck : `${x.pct}% ${x.letter} ${x.pass ? 'pass' : 'FAIL'} ${x.simSeconds}s ${x.lost.join('; ')}`}`).join('\n');
   }
   document.title = 'AIRWAY AUTO ' + (res.every(x => !x.stuck && x.pass && x.pct === 100) ? 'OK ' : 'FAIL ') + res.map(x => `${x.spec}=${x.stuck ? 'stuck' : x.pct}`).join(' ');
@@ -426,8 +431,18 @@ document.addEventListener('pointerdown', e => {
   const t = e.target.closest ? e.target : e.target.parentElement, b = t && t.closest('[data-hold]');
   if (b && !b.disabled && !(e.button > 0)) startHold(b, e.pointerId);
 });
-['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, e => { if (ev === 'pointerup' && e.isTrusted) unlockAudio(); endHold(); }));
+// Only the finger (or key) that started a squeeze can end it: a second finger lifting elsewhere does not.
+['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, e => { if (ev === 'pointerup' && e.isTrusted) unlockAudio(); if (S.hold && S.hold.pid != null && e.pointerId !== S.hold.pid) return; endHold(); }));
 window.addEventListener('blur', () => endHold());
+// In Test the clock is real time: coming back to a hidden tab, the call has moved on by the time away (never past the time left).
+let hidAt = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hidAt = performance.now(); endHold(); return; }
+  const sim = S.sim, away = hidAt == null ? 0 : (performance.now() - hidAt) / 1000; hidAt = null; S.last = performance.now();
+  if (!sim || S.done || sim.over || S.mode !== 'exam' || S.fromScript || away < 0.5) return;
+  let n = Math.floor(Math.min(away, sim.timeLeft) / 0.1); while (n-- > 0 && !sim.over) sim.step(0.1);
+  if (sim.over) finishCase(); else refresh();
+});
 document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-hold]')) e.preventDefault(); });
 document.addEventListener('click', e => {
   const t = e.target.closest ? e.target : e.target.parentElement; if (!t) return;
@@ -437,10 +452,16 @@ document.addEventListener('click', e => {
   const tab = t.closest('#tabs button'); if (tab) { setTab(tab.dataset.tab); glow(); return; }
   const b = t.closest('[data-w]'); if (!b || b.disabled) return;
   if (b.dataset.hold && S.skipClick === b) { S.skipClick = null; return; }      // the press was already handled as a hold
+  if (b.dataset.hold && ((S.hold && S.hold.el === b) || (S.heldEl === b && performance.now() - S.heldAt < 700))) return;                        // a held key repeats its click: the squeeze is already under way
+  if (b.dataset.hold === 'bag' && S.mode === 'exam' && !S.fromScript) { S.msg = 'Press and hold the bag.'; refresh(); return; }   // in Test a breath is as long as you hold, never a ready-made one
   press(b.dataset.w);
 });
+// Enter or Space on a press-and-hold control is a hold: key down squeezes, key up lets go.
+const holdKey = e => (e.key === 'Enter' || e.key === ' ') && e.target && e.target.closest && e.target.closest('[data-hold]');
+document.addEventListener('keyup', e => { if (S.hold && S.hold.pid === 'key' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); endHold(); } });
 // A keyboard works the number pad too: digits, Enter and Backspace.
 document.addEventListener('keydown', e => {
+  { const hb = holdKey(e); if (hb && !hb.disabled && !e.ctrlKey && !e.metaKey && !e.altKey) { if (e.isTrusted) unlockAudio(); e.preventDefault(); if (!e.repeat) startHold(hb, 'key'); return; } }
   if (e.isTrusted && (e.key === 'Enter' || e.key === ' ' || /^[0-9]$/.test(e.key))) unlockAudio();
   if (e.key === 'Escape' && S.sheet) { press('sheet:close'); return; }
   const sim = S.sim; if (!sim || sim.over || S.done || $('call').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
