@@ -141,7 +141,7 @@ html,body{touch-action:manipulation}
 #qc{display:none;gap:5px;padding:6px 0 2px;overflow-x:auto;-webkit-overflow-scrolling:touch}
 #qc .chip{flex:1 0 auto;min-width:54px;display:flex;flex-direction:column;align-items:center;gap:0;padding:5px 8px;line-height:1.05;border-radius:9px}
 #qc .chip small{font-size:11px;color:#aab6bf}#qc .chip b{font-size:17px;font-variant-numeric:tabular-nums}
-#qc .chip.want,.qk.want{border-color:#ffc94a;box-shadow:0 0 0 2px rgba(255,201,74,.55);animation:wantpulse 1.3s ease-in-out infinite}
+#qc .chip.want,.qk.want,#dial button.want{border-color:#ffc94a;box-shadow:0 0 0 2px rgba(255,201,74,.55);animation:wantpulse 1.3s ease-in-out infinite}
 @keyframes wantpulse{50%{box-shadow:0 0 0 5px rgba(255,201,74,.15)}}
 .knob.flash{animation:knobflash 1.4s ease-out}@keyframes knobflash{0%,60%{filter:drop-shadow(0 0 7px #ffc94a) drop-shadow(0 0 3px #ffc94a)}}
 @media (max-width:900px){#qc{display:flex}body.dial-open #rig{padding-bottom:190px}}

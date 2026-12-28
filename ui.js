@@ -215,7 +215,12 @@
     const reveal = n => { const sc = $('hwscroll'), r = n.getBoundingClientRect(), b = sc.getBoundingClientRect(); sc.scrollTo({ left: Math.max(0, sc.scrollLeft + r.left - b.left - b.width / 2 + r.width / 2), behavior: 'smooth' }); n.classList.remove('flash'); void n.getBoundingClientRect(); n.classList.add('flash'); };
     const els = chips.map(([key, label, fmt]) => { const b = el('button', 'chip', `<small>${label}</small><b></b>`); b.dataset.k = key; b.onclick = () => { if (key === 'mode') { toggleBV(); reveal($('bvSwitch')); } else { dial.open(CTL[key]); reveal(CTL[key].node); } }; qc.appendChild(b); return [b, key, fmt]; });
     const QW = { tv: 'TV mL', rr: 'RR', peep: 'PEEP' };
-    setInterval(() => { let want = null; try { want = EMBED ? window.parent.__or.want : null; } catch (e) { /* not embedded */ }
+    let autoKey = null, dialWanted = null;
+    setInterval(() => { let want = null, shown = false; try { want = EMBED ? window.parent.__or.want : null; shown = EMBED && window.parent.document.body.classList.contains('at-machine'); } catch (e) { /* not embedded */ }
+      // arriving from the guide on a small screen: the control it asked for opens by itself
+      { const c = dial.cur, mine = !!c && !!want && CTL[want] === c; let wv = null; try { wv = EMBED ? window.parent.__or.wantVal : null; } catch (e) { /* not embedded */ } if (mine) dialWanted = c; if (!c) dialWanted = null;
+        [...$('dialPre').children].forEach(b => b.classList.toggle('want', mine && wv != null && +b.dataset.v === wv && Math.abs(c.get() - wv) > c.step / 2)); $('dialDone').classList.toggle('want', !!c && dialWanted === c && !mine); }
+      if (!shown) autoKey = null; else if (want && want !== autoKey && CTL[want] && matchMedia('(pointer: coarse), (max-width: 900px)').matches) { autoKey = want; dial.open(CTL[want]); reveal(CTL[want].node); }
       els.forEach(([b, key, fmt]) => { const t = fmt(key === 'mode' ? 0 : sim[key]); if (b.lastChild.textContent !== t) b.lastChild.textContent = t; b.classList.toggle('want', want === key); });
       qkEls.forEach((b, i) => b.classList.toggle('want', QW[want] === QK[i].l)); }, 200); }
   press($('cylValve'), () => { sim.cyl.open = !sim.cyl.open; note(sim.cyl.open ? 'Opened O2 cylinder' : 'Closed O2 cylinder'); });

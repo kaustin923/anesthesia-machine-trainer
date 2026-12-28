@@ -89,8 +89,11 @@ export function buildProps(K, scene, { cart, patient, P, camera, changed }) {
 
   const hf = () => 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(camera.aspect, 1.5));
   function pose(pr, name) {
-    if (name === 'held') { const f = V(0, 0, -1).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion), d = THREE.MathUtils.clamp(Math.max(pr.len / (0.7 * 2 * Math.tan(hf() / 2)), (pr === scope ? 0.24 : 0.12) / (0.5 * 2 * Math.tan(camera.fov * Math.PI / 360))), 0.3, 0.8), c = V(-pr.len * 0.42, 0, 0).applyQuaternion(camera.quaternion.clone().multiply(pr.heldQ));
-      return { p: camera.position.clone().addScaledVector(f, d).addScaledVector(up, 0.01).add(pr === scope ? V(0, 0.05, 0).applyQuaternion(camera.quaternion) : c), q: camera.quaternion.clone().multiply(pr.heldQ) }; }
+    if (name === 'held') { const f = V(0, 0, -1).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion), tv = 2 * Math.tan(camera.fov * Math.PI / 360), th = 2 * Math.tan(hf() / 2);
+      // on an upright phone a long item is held on the diagonal so it can come close
+      const tilt = pr !== scope && camera.aspect < 0.8 ? 1.12 : 0, hq = Q().setFromAxisAngle(V(0, 0, 1), tilt).multiply(pr.heldQ), q = camera.quaternion.clone().multiply(hq);
+      const d = THREE.MathUtils.clamp(Math.max(pr.len * Math.cos(tilt) / (0.7 * th), pr.len * Math.sin(tilt) / (0.5 * tv), (pr === scope ? 0.24 : 0.12) / (0.5 * tv)), 0.3, 0.8), c = V(-pr.len * 0.42, 0, 0).applyQuaternion(q);
+      return { p: camera.position.clone().addScaledVector(f, d).addScaledVector(up, 0.01).add(pr === scope ? V(0, 0.05, 0).applyQuaternion(camera.quaternion) : c), q }; }
     if (name === 'mouth') return pr === scope ? mouthPose() : { p: overMouth.p, q: overMouth.q };
     return pr.poses[name] || pr.poses.home;
   }

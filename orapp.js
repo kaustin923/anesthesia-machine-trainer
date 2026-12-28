@@ -265,6 +265,7 @@ function renderPanel() {
       const dr = DRUGS[k], rg = range(k), n = pt.given.filter(x => x.drug === k).reduce((a, x) => a + x.amount, 0), size = [1, 3, 5, 10, 20].find(v => v >= rg.hi / dr.conc * 1.05) || 20;
       const usual = S.mode === 'guided' ? 'Usual ' + (rg.perKg ? rg.r[0] + (rg.r[0] === rg.r[1] ? '' : '–' + rg.r[1]) + ' ' + dr.unit + '/kg' : rg.r[0] + (rg.r[0] === rg.r[1] ? '' : '–' + rg.r[1]) + ' ' + dr.unit) : '';
       const c = el('div', 'drug', `<i style="background:${dr.label}"></i><div><b>${dr.name}</b><small>${dr.conc} ${dr.unit}/mL${n ? ' · given ' + n + ' ' + dr.unit : ''}</small></div><div class="dose"><input inputmode="decimal" aria-label="${dr.name} dose"> ${dr.unit} <button>Push</button></div><div class="syr"><span class="tip"></span><div class="barrel"><div class="fluid" style="background:${dr.label}99"></div></div><span class="rod"></span><span class="cap"></span></div><div class="ml">${usual}</div>`);
+      c.dataset.d = k;
       const inp = c.querySelector('input'), ml = c.querySelector('.ml'), fluid = c.querySelector('.fluid'), rod = c.querySelector('.rod'), go = c.querySelector('button');
       const show = f => { fluid.style.width = clamp(f, 0, 1) * 100 + '%'; rod.style.left = `calc(14px + (100% - 44px) * ${clamp(f, 0, 1)})`; };
       inp.oninput = () => { const v = parseFloat(inp.value); if (!(v > 0)) { ml.textContent = usual; ml.className = 'ml'; c.classList.remove('live'); return; } const vol = v / dr.conc, big = v > rg.hi * 2; c.classList.add('live'); show(vol / size); ml.className = 'ml' + (big ? ' warn' : ''); ml.textContent = `${r1(vol)} mL in a ${size} mL syringe` + (big ? '. Far above the usual dose. Check for a decimal error.' : ''); };
@@ -281,10 +282,29 @@ function refresh() { renderPanel(); renderTray(); }
 const tbtn = (label, cls, fn) => { const b = el('button', cls || '', label); b.onclick = fn; return b; };
 function closeMore() { const m = $('more'); if (m) m.remove(); }
 function openMore() {
-  if ($('more')) return closeMore(); const m = el('div'); m.id = 'more'; const pt = S.pt, add = (label, name, show = true) => { if (show) m.appendChild(tbtn(label, '', () => { closeMore(); act(name); })); };
+  if ($('more')) return closeMore(); const m = el('div'); m.id = 'more'; const pt = S.pt, add = (label, name, show = true) => { if (show) { const b = tbtn(label, '', () => { closeMore(); act(name); }); b.dataset.a = name; m.appendChild(b); } };
   m.appendChild(el('h4', '', 'Rescue')); add('Call for help', 'help', !has('help')); add('Jaw thrust behind the ears, steady pressure on the bag', 'larson', !S.intubated); add(S.lma ? 'Remove the supraglottic airway' : 'Insert a supraglottic airway', 'lma', !S.intubated); add('Take the tube out', 'extubate', !!S.intubated);
   m.appendChild(el('h4', '', 'Blood pressure cuff')); const seg = el('div', 'seg'); [[60, '1 min'], [150, '2.5 min'], [300, '5 min']].forEach(([sec, l]) => { const b = tbtn(l, pt.nibp.interval === sec ? 'on' : '', () => { pt.nibp.interval = sec; mark('nibpFast'); closeMore(); say(`Cuff set to cycle every ${l}.`); }); seg.appendChild(b); }); m.appendChild(seg);
   document.body.appendChild(m);
+}
+// One glow at a time: the control the guide wants touched next.
+const glowing = new Set();
+function glow(h, atM) {
+  const want = new Set(), q = s => document.querySelector(s), add = n => { if (n) want.add(n); }, L = S.laryng;
+  if (h && tourI < 0 && !S.over) {
+    if (atM) { if (h.st !== 'machine') add($('machineClose')); }
+    else if (S.hold) add(q('#tray button.act, #tray button.hold'));
+    else if (h.st && h.st !== S.station) { add(q(`#dock button[data-st="${h.st}"]`)); add(labels[h.st]); if (!$('panel').hidden) add($('panelClose')); }
+    else if (S.station === 'drugs') { const t = h.t.toLowerCase(), k = Object.keys(DRUGS).filter(k => t.includes(DRUGS[k].name.toLowerCase().split(' ')[0])).sort((x, y) => t.indexOf(DRUGS[x].name.toLowerCase().split(' ')[0]) - t.indexOf(DRUGS[y].name.toLowerCase().split(' ')[0]))[0], row = k && q(`#panelBody .drug[data-d="${k}"]`);
+      if (row) { const inp = row.querySelector('input'); add(inp.value ? row.querySelector('button') : inp); if (ui.glowRow !== k + ui.hintKey) { ui.glowRow = k + ui.hintKey; row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } } }
+    else if (S.station === 'patient') { const m = $('more');
+      if (m) add(m.querySelector(`[data-a="${/tube out/.test(h.t) ? 'extubate' : /jaw thrust/.test(h.t) ? 'larson' : /supraglottic/.test(h.t) ? 'lma' : h.spot}"]`));
+      else { const b = h.spot && q(`#tray [data-k="${h.spot}"]`); if (b) add(b); else if (!q('.spot.next') && h.v && h.v !== S.pview) add(q('#tray [data-k="view"]')); } }
+    if ((h.spot === 'o2' || /Twitch check until|Wait for the eyes|needs a few seconds|takes a minute|^Stable\./.test(h.t)) && S.speed < 4) add(q('#speed button[data-s="4"]'));
+  }
+  if (L && !L.auto && L.phase === 'view' && S.mode === 'guided') { if (S.pt.tof > 1 && L.lift > 0.3 || L.poor && L.lift >= 0.98) add($('stopBtn')); else if (L.view >= 0.72 || (L.eso && L.lift >= 0.98)) add($('passBtn')); }
+  for (const n of glowing) if (!want.has(n)) { n.classList.remove('glow'); glowing.delete(n); }
+  for (const n of want) if (!glowing.has(n)) { n.classList.add('glow'); glowing.add(n); }
 }
 function renderTray() {
   const t = $('tray'); if (!S || S.over) { t.innerHTML = ''; return; }
@@ -294,18 +314,18 @@ function renderTray() {
     const h = S.hold;
     if (!h) { t.appendChild(el('div', 'info', S.kit.scope && S.kit.suction && S.kit.tube ? 'All set. Everything is at the head of the bed.' : 'Tap an item to pick it up.')); t.appendChild(kit()); return; }
     if (h.id === 'scope') { if (h.step === 0) t.appendChild(tbtn('Snap the blade open', 'act', scopeSnap)); else if (h.step === 2) t.appendChild(tbtn('Swap in a fresh handle', 'act', scopeSwap)); else t.appendChild(el('div', 'info', 'Checking the light…')); }
-    if (h.id === 'yank') { t.appendChild(el('div', 'gauge', '<svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="27" fill="#f4f6f7" stroke="#8a959e" stroke-width="3"/><path d="M12.5 44A22 22 0 0 1 20 10.4" fill="none" stroke="#c9d3da" stroke-width="4"/><path d="M20 10.4A22 22 0 0 1 47.5 44" fill="none" stroke="#3ecf7a" stroke-width="4"/><g id="sgNeedle" style="transform:rotate(' + (h.step ? -100 : -100) + 'deg)"><rect x="29" y="10" width="2" height="24" rx="1" fill="#c0202c"/></g><circle cx="30" cy="30" r="3.2" fill="#2f363c"/><text x="30" y="50" text-anchor="middle" font-size="7" fill="#3e464d">mmHg</text></svg>')); if (h.step === 0) { const b = el('button', 'hold act', 'Hold: thumb over the tip'); b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('down'); occlude(true); }; b.onpointerup = b.onpointercancel = () => { b.classList.remove('down'); occlude(false); }; t.appendChild(b); } else t.appendChild(el('div', 'info', 'Strong suction.')); }
+    if (h.id === 'yank') { t.appendChild(el('div', 'gauge', '<svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="27" fill="#f4f6f7" stroke="#8a959e" stroke-width="3"/><path d="M12.5 44A22 22 0 0 1 20 10.4" fill="none" stroke="#c9d3da" stroke-width="4"/><path d="M20 10.4A22 22 0 0 1 47.5 44" fill="none" stroke="#3ecf7a" stroke-width="4"/><g id="sgNeedle" style="transform:rotate(' + (h.step ? -100 : -100) + 'deg)"><rect x="29" y="10" width="2" height="24" rx="1" fill="#c0202c"/></g><circle cx="30" cy="30" r="3.2" fill="#2f363c"/><text x="30" y="50" text-anchor="middle" font-size="7" fill="#3e464d">mmHg</text></svg>')); if (h.step === 0) { const b = el('button', 'hold act', 'Hold: thumb over the tip'); b.onpointerdown = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) {} b.classList.add('down'); occlude(true); }; b.onpointerup = b.onpointercancel = () => { b.classList.remove('down'); occlude(false); }; t.appendChild(b); } else t.appendChild(el('div', 'info', 'Strong suction.')); }
     if (h.id.startsWith('tube')) { if (h.step === 0) t.appendChild(tbtn('Inflate the cuff', 'act', cuffTest)); else if (h.step === 2) t.appendChild(tbtn('Deflate and load the stylet', 'act', cuffDone)); else t.appendChild(el('div', 'info', h.step === 1 ? 'Filling the cuff…' : 'Stylet in…')); }
     if (h.step === 0 || h.step === 2) t.appendChild(tbtn('Put it back', '', putBack));
     return;
   }
   if (st === 'patient') {
     const dev = S.maskOn || S.lma || S.intubated, asleep = !S.pt.conscious;
-    if (dev && sim.mode === 'bag' && asleep) { const hold = el('button', 'hold', '<span>Squeeze bag</span><small id="bagRead"></small>'); hold.dataset.k = 'squeeze'; const set = v => { if (S && !S.over && !S.steth) { sim.squeeze = v; hold.classList.toggle('down', v); if (v) sfx.bag(); } }; hold.onpointerdown = e => { e.preventDefault(); hold.setPointerCapture(e.pointerId); set(true); }; hold.onpointerup = hold.onpointercancel = () => set(false); t.appendChild(hold); }
+    if (dev && sim.mode === 'bag' && asleep) { const hold = el('button', 'hold', '<span>Squeeze bag</span><small id="bagRead"></small>'); hold.dataset.k = 'squeeze'; const set = v => { if (S && !S.over && !S.steth) { sim.squeeze = v; hold.classList.toggle('down', v); if (v) sfx.bag(); } }; hold.onpointerdown = e => { e.preventDefault(); try { hold.setPointerCapture(e.pointerId); } catch (_) {} set(true); }; hold.onpointerup = hold.onpointercancel = () => set(false); t.appendChild(hold); }
     if (has('monitors') && has('d_propofol')) { const b = tbtn('Twitch', '', () => act('tof')); b.dataset.k = 'tof'; t.appendChild(b); }
     if (S.mon.cuff) t.appendChild(tbtn('BP', '', () => act('nibp')));
     if (asleep && !has('help') && !has('confirm')) { const b = tbtn('Help!', 'warn', () => act('help')); b.dataset.k = 'help'; t.appendChild(b); }
-    t.appendChild(tbtn(S.pview === 'head' ? 'Wide' : 'Head', '', () => setPview(S.pview === 'head' ? 'patient' : 'head', true)));
+    { const b = tbtn(S.pview === 'head' ? 'Wide' : 'Head', '', () => setPview(S.pview === 'head' ? 'patient' : 'head', true)); b.dataset.k = 'view'; t.appendChild(b); }
     if (has('monitors')) { const b = tbtn('More', '', openMore); b.dataset.k = 'more'; t.appendChild(b); }
     return;
   }
@@ -349,7 +369,7 @@ function spotList() {
   if (!S || S.over || S.laryng || S.mode === 'demo') return []; const st = S.station, pt = S.pt, out = [], add = (id, at, label, run, o = {}) => out.push({ id, at, label, run, ...o });
   if (st === 'airway' && !S.hold && room && !room.props.moving()) {
     if (!S.kit.scope) add('scope', 'scope', 'Laryngoscope', () => pickUp('scope'), { side: 'up' }); if (!S.kit.suction) add('suction', 'yank', 'Suction', () => pickUp('yank'), { side: 'up' });
-    for (const sz of room.props.tubes) if (S.kit.tube !== sz) add('tube' + sz, 'tube' + sz, sz, () => pickUp('tube' + sz), { side: 'down', group: 'tube' });
+    for (const sz of room.props.tubes) if (S.kit.tube !== sz) add('tube' + sz, 'tube' + sz, sz, () => pickUp('tube' + sz), { side: 'down', group: (S.def.sex === 'M' ? ['7.5', '8.0'] : ['7.0', '7.5']).includes(sz) ? 'tube' : null });
   }
   if (st === 'patient') {
     const asleep = !pt.conscious, head = S.pview === 'head', tubed = !!S.intubated;
@@ -384,7 +404,16 @@ function drawSpots(nextId) {
     n.className = 'spot' + (sp.side ? ' ' + sp.side : '') + (sp.done ? ' done' : '') + (sp.on ? ' on' : '') + (sp.id === nextId || (sp.group && sp.group === nextId) ? ' next' : ''); n.dataset.at = sp.at; }
   for (const id in spotEls) if (!seen[id]) { spotEls[id].remove(); delete spotEls[id]; }
 }
-function placeSpots() { for (const id in spotEls) { const n = spotEls[id], q = room.projectPoint(n.dataset.at); n.style.display = q.visible ? '' : 'none'; if (q.visible) { n.style.left = q.x + 'px'; n.style.top = q.y + 'px'; } } const b = $('bubble'); if (!b.hidden) { const q = room.projectPoint('crown'), f = room.projectPoint('face'), y = Math.min(q.y, f.y) - 26; b.style.left = clamp(f.x, 150, innerWidth - 150) + 'px'; b.style.top = Math.max(y, 150) + 'px'; } }
+let spread = 0;
+function spreadLabels() {
+  const ns = Object.values(spotEls).filter(n => n.style.display !== 'none').sort((x, y) => (y.classList.contains('next') ? 1 : 0) - (x.classList.contains('next') ? 1 : 0)), put = [];
+  for (const n of ns) n.lastChild.style.translate = '';
+  const rs = ns.map(n => n.lastChild.getBoundingClientRect());
+  ns.forEach((n, i) => { const r = rs[i]; if (!r.width) return; let dy = 0; const up = n.classList.contains('up');
+    for (let k = 0; k < 5; k++) { const hit = put.find(p => r.left < p.right + 4 && r.right > p.left - 4 && r.top + dy < p.bottom + 2 && r.bottom + dy > p.top - 2); if (!hit) break; dy = up ? hit.top - 3 - r.bottom : hit.bottom + 3 - r.top; }
+    if (dy) n.lastChild.style.translate = `0 ${Math.round(dy)}px`; put.push({ left: r.left, right: r.right, top: r.top + dy, bottom: r.bottom + dy }); });
+}
+function placeSpots() { if (++spread % 12 === 0) spreadLabels(); for (const id in spotEls) { const n = spotEls[id], q = room.projectPoint(n.dataset.at); n.style.display = q.visible ? '' : 'none'; if (q.visible) { n.style.left = q.x + 'px'; n.style.top = q.y + 'px'; } } const b = $('bubble'); if (!b.hidden) { const q = room.projectPoint('crown'), f = room.projectPoint('face'), y = Math.min(q.y, f.y) - 26; b.style.left = clamp(f.x, 150, innerWidth - 150) + 'px'; b.style.top = Math.max(y, 150) + 'px'; } }
 
 // ---------------------------------------------------------------- laryngoscopy: what you see down the blade
 const glot = (() => {
@@ -437,7 +466,7 @@ function scopeUI(now) {
   $('passBtn').disabled = L.phase !== 'view'; $('stopBtn').disabled = L.phase !== 'view'; if (L.lift > 0.08) $('liftHint').hidden = true;
 }
 { const v = document.querySelector('.lsview'); let y0 = null, l0 = 0;
-  v.onpointerdown = e => { const L = S && S.laryng; if (!L || L.phase !== 'view') return; e.preventDefault(); v.setPointerCapture(e.pointerId); y0 = e.clientY; l0 = L.lift; };
+  v.onpointerdown = e => { const L = S && S.laryng; if (!L || L.phase !== 'view') return; e.preventDefault(); try { v.setPointerCapture(e.pointerId); } catch (_) {} y0 = e.clientY; l0 = L.lift; };
   v.onpointermove = e => { const L = S && S.laryng; if (y0 == null || !L || L.phase !== 'view') return; L.lift = clamp(l0 + (y0 - e.clientY) / 170, 0, 1); };
   v.onpointerup = v.onpointercancel = () => { y0 = null; };
   v.onwheel = e => { const L = S && S.laryng; if (L && L.phase === 'view') { e.preventDefault(); L.lift = clamp(L.lift - e.deltaY / 600, 0, 1); } };
@@ -530,7 +559,7 @@ function hint() {
   if (sim.mode !== 'vent') return H('machine', `Machine: Bag → Vent. Tidal volume ${Math.round(ibw * 6)}–${Math.round(ibw * 8)} mL, PEEP 5.`, '6–8 mL per kg of ideal weight.');
   if (tvk < 5.9 || tvk > 8.1 || sim.peep < 4) return H('machine', `Ventilator: tidal volume ${Math.round(ibw * 6)}–${Math.round(ibw * 8)} mL (now ${Math.round(sim.tv * 1000)}), PEEP 5 (now ${sim.peep}).`, 'Lung-protective ventilation uses ideal weight.');
   if (sim.t - S.lastBreathT < 20 && sim.m.etco2 > 47 && sim.t - S.ev.vent > 60) return H('machine', `CO2 is ${Math.round(sim.m.etco2)}. Raise the rate.`, 'Aim for 35–45 mmHg.');
-  if (!has('volatile')) return H('machine', 'Sevoflurane on, about 2%.', 'The propofol is wearing off. A paralysed patient with no anesthetic is aware.');
+  if (!has('volatile')) return sim.vapDial >= 1.5 && sim.mode === 'vent' ? H(null, `Sevoflurane is on. It takes a minute to build (MAC ${(pt.macFrac || 0).toFixed(1)}).`, 'Aim for about 1 MAC. Raising fresh gas flow gets you there faster.') : H('machine', 'Sevoflurane on, about 2%.', 'The propofol is wearing off. A paralysed patient with no anesthetic is aware.');
   if (!has('d_cefazolin') && !has('incision')) return H('drugs', 'Antibiotic before incision: cefazolin.', '');
   if (fgf > 3.05) return H('machine', 'Fresh gas down to 2 L/min, with some air.', 'Saves agent and heat. Air helps prevent absorption atelectasis.');
   return H(null, has('incision') ? 'Stable. Watch the monitor.' : 'Stable. Incision is coming.', '');
@@ -826,14 +855,12 @@ function frame(ts) {
     if (ts - uiT > 100 && S && !S.over) {
       uiT = ts; hud.draw(); $('clock').textContent = fmtT(sim.t);
       const h = S.mode === 'guided' ? hint() : null, hk = h ? h.t + '|' + h.st + '|' + S.station : ''; ui.hint = h;
-      if (hk !== ui.hintKey) { ui.hintKey = hk; $('why').hidden = true; const hb = $('hint'); hb.innerHTML = ''; if (h) { hb.appendChild(el('span', '', h.t)); if (h.st && h.st !== S.station) hb.appendChild(el('span', 'go', STN[h.st].replace(/^Anesthesia /, '').replace(/^(.)/, c => c.toUpperCase()) + ' ›')); else if (h.why) hb.appendChild(el('span', 'q', '?')); } }
-      { const t = h && h.st === 'machine' ? h.t : '', tvk = sim.tv * 1000 / S.pt.ibw; window.__or.want = !t ? null : /APL/.test(t) ? 'apl' : /Bag → Vent/.test(t) ? 'mode' : /Sevoflurane/.test(t) ? 'vapDial' : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? 'tv' : 'peep') : /Raise the rate/.test(t) ? 'rr' : /xygen|Fresh gas/.test(t) ? 'o2Flow' : null; }
+      if (hk !== ui.hintKey) { ui.hintKey = hk; $('why').hidden = true; const hb = $('hint'); { const ph = $('phint'); ph.hidden = !h; ph.textContent = h ? h.t : ''; } hb.innerHTML = ''; if (h) { hb.appendChild(el('span', '', h.t)); if (h.st && h.st !== S.station) hb.appendChild(el('span', 'go', STN[h.st].replace(/^Anesthesia /, '').replace(/^(.)/, c => c.toUpperCase()) + ' ›')); else if (h.why) hb.appendChild(el('span', 'q', '?')); } }
+      { const t = h && h.st === 'machine' ? h.t : '', tvk = sim.tv * 1000 / S.pt.ibw; window.__or.wantVal = !t ? null : /xygen (up to )?10/.test(t) && sim.o2Flow < 8 ? 10 : /APL/.test(t) ? 20 : /Sevoflurane/.test(t) ? 2 : /Fresh gas/.test(t) ? 1 : null; window.__or.want = !t ? null : /xygen 10/.test(t) && sim.apl >= 10 ? 'o2Flow' : /APL/.test(t) ? 'apl' : /Bag → Vent/.test(t) ? 'mode' : /Sevoflurane/.test(t) ? 'vapDial' : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? 'tv' : 'peep') : /Raise the rate/.test(t) ? 'rr' : /xygen|Fresh gas/.test(t) ? 'o2Flow' : null; }
       $('mhint').textContent = h && h.st === 'machine' ? h.t.replace(/^Machine: /, '').replace(/^(.)/, c => c.toUpperCase()) : h ? 'Nothing to change here.' : '';
-      $('machineClose').classList.toggle('next', atM && !!h && h.st !== 'machine'); { const wait = !!h && (h.spot === 'o2' || /Twitch check until|Wait for the eyes/.test(h.t)) && S.speed < 4; document.querySelector('#speed button[data-s="4"]').classList.toggle('next', wait); }
-      for (const k in labels) labels[k].classList.toggle('next', !!h && h.st === k && S.station !== k); document.querySelectorAll('#dock button').forEach(b => { b.classList.toggle('next', !!h && h.st === b.dataset.st && S.station !== h.st); b.classList.toggle('cur', S.station === b.dataset.st); });
-      document.querySelectorAll('#tray [data-k]').forEach(b => b.classList.toggle('next', !!h && h.st === S.station && h.spot === b.dataset.k)); $('n-o2').parentNode.classList.toggle('look', !!h && h.spot === 'o2');
+      document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('cur', S.station === b.dataset.st)); $('n-o2').parentNode.classList.toggle('look', !!h && h.spot === 'o2'); $('n-tof').parentNode.classList.toggle('look', !!h && h.spot === 'tof' && !!S.tofSeen);
       if (h && h.v && h.st === 'patient' && S.station === 'patient' && h.v !== S.pview && ts - (ui.userView || 0) > 6000) setPview(h.v);
-      drawSpots(h && h.st === S.station ? h.spot : null); renderTray();
+      drawSpots(h && h.st === S.station ? h.spot : null); renderTray(); glow(h, atM);
       const br = $('bagRead'); if (br) { if (sim.squeeze) ui.sqPk = Math.max(ui.sqPk || 0, sim.pt.V - S.br.lo); else if (sim.t - S.lastBreathT > 4) ui.sqPk = 0; br.textContent = sim.squeeze ? `${Math.round(Math.max(0, sim.Pc || 0))} cmH2O · ${Math.round((ui.sqPk || 0) * 1000)} mL` : sim.apl < 8 ? 'APL open: no pressure' : ui.sqPk > 0.05 ? `last breath ${Math.round(ui.sqPk * 1000)} mL` : 'hold to give a breath'; }
       const ph = S.intubated ? 4 : has('d_propofol') ? (has('mv') || has('d_rocuronium') || has('d_succinylcholine') ? 3 : 2) : has('mask') ? 1 : 0; [...$('phases').children].forEach((li, i) => { li.className = i < ph ? 'done' : i === ph ? 'cur' : ''; });
       if (S.busy) $('busyBar').style.width = clamp((sim.t - S.busy.t0) / S.busy.dur * 100, 0, 100) + '%';
