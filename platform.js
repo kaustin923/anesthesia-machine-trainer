@@ -48,7 +48,7 @@ async function setUser(u) {
 
 // ---------------------------------------------------------------- attempts
 const cleanItems = items => (items || []).slice(0, 60).map(i => ({ label: String(i.label).slice(0, 80), pts: +i.pts || 0, got: Math.round((+i.got || 0) * 10) / 10, crit: !!i.crit }));
-const row = a => ({ client_id: a.client_id, patient: a.patient, mode: a.mode, comp: a.comp || null, fault: !!a.fault, machine: a.machine || null, pct: a.pct, letter: a.letter, passed: !!a.passed, case_seconds: a.case_seconds, min_spo2: a.min_spo2, items: a.items, app_version: VERSION, created_at: a.created_at });
+const row = a => ({ client_id: a.client_id, patient: a.patient, mode: a.mode, comp: a.comp || null, fault: !!a.fault, machine: a.machine || null, pct: a.pct, letter: a.letter, passed: !!a.passed, case_seconds: Math.max(0, Math.min(100000, Math.round(+a.case_seconds || 0))), min_spo2: a.min_spo2 == null ? null : Math.max(0, Math.min(100, Math.round(+a.min_spo2 || 0))), items: a.items, app_version: VERSION, created_at: a.created_at });
 async function syncAttempts() {
   if (!sb || !user) return;
   const all = store.get('orsim-attempts', []), mine = all.filter(a => !a.synced && (!a.owner || a.owner === user.id));

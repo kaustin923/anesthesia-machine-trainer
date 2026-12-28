@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="img/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="img/icon-180.png"><link rel="manifest" href="site.webmanifest"><meta name="theme-color" content="#0b1014">
+<title>Skill checks · OR Sim</title>
+<meta name="description" content="Three two-minute drills on real-looking equipment: dose math, reading a CO2 trace, reading a patient monitor.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="skills.css">
+</head>
+<body class="sk">
+<header class="bar"><div class="wrap">
+  <a class="logo" href="index.html"><svg viewBox="0 0 34 20" fill="none" stroke="#45e08a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M1 12h7l2-3 2 3h2l2-10 3 16 2-6h3l2-2 2 2h3"/></svg>OR Sim</a>
+  <nav><a href="sim.html">Simulator</a><a href="progress.html">Your progress</a></nav>
+  <div class="side"><a class="btn ghost" href="index.html">Home</a></div>
+</div></header>
+
+<main id="app">
+  <!-- start screen -->
+  <section id="home" class="wrap">
+    <p class="eyebrow"><i></i>Skill checks</p>
+    <h1>Ten reads. Two minutes.</h1>
+    <div class="pickrow">
+      <div class="seg" id="trackPick" role="group" aria-label="Who are you training as"></div>
+      <div class="seg two" id="modePick" role="group" aria-label="Mode">
+        <button type="button" data-mode="guided">Practice</button><button type="button" data-mode="exam">Test</button>
+      </div>
+    </div>
+    <p class="modeline" id="modeLine"></p>
+    <div class="drills" id="drills"></div>
+    <div id="acct" class="acct"></div>
+  </section>
+
+  <!-- a round -->
+  <section id="play" hidden>
+    <div class="top">
+      <button type="button" id="quit" class="ico" aria-label="Back to the drills"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div class="pips" id="pips" role="img" aria-label="Progress"></div>
+      <div class="meter" aria-label="Score"><b id="score">0</b><small id="scoreOf">/ 20</small></div>
+      <div class="meter streak" aria-label="Streak"><b id="streak">0</b><small>streak</small></div>
+      <button type="button" id="snd" class="ico" aria-pressed="false" aria-label="Alarm sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path class="on" d="M15.5 9a4.2 4.2 0 010 6M18 6.5a7.6 7.6 0 010 11"/><path class="off" d="M15.5 9.5l5 5m0-5l-5 5"/></svg></button>
+    </div>
+    <div class="stage" id="stage">
+      <div class="device" id="device"></div>
+      <div class="hands" id="hands">
+        <div class="ask" id="ask"></div>
+        <div class="keys" id="keys"></div>
+        <div class="fb" id="fb" aria-live="polite"></div>
+        <button type="button" id="next" class="go" hidden>Next</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- debrief -->
+  <section id="end" class="wrap" hidden></section>
+</main>
+
+<footer class="fine"><div class="wrap">Training aid only. Not clinically reviewed. Not for patient care.</div></footer>
+<script type="module" src="skills.js"></script>
+</body>
+</html>
