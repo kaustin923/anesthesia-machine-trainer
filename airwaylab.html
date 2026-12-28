@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="img/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="img/icon-180.png"><link rel="manifest" href="site.webmanifest"><meta name="theme-color" content="#0b1014">
+<title>Airway Lab · OR Sim</title>
+<meta name="description" content="Kneel at the patient's side with an oxygen cylinder, a bag-mask, suction and airway adjuncts. Open the airway, give oxygen, breathe for the patient, and get graded. For EMT and paramedic students.">
+<meta property="og:title" content="Airway Lab · practice with an oxygen cylinder and a bag-mask">
+<meta property="og:description" content="Kneel at the patient's side with an oxygen cylinder, a bag-mask, suction and airway adjuncts. Open the airway, give oxygen, breathe for the patient, and get graded. For EMT and paramedic students.">
+<meta property="og:image" content="https://kaustin923.github.io/anesthesia-machine-trainer/img/airlab.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="airwaylab.css">
+</head>
+<body>
+<noscript><p style="margin:0;padding:14px 16px;background:#3a2a12;color:#ffe2b0;font:16px/1.4 system-ui,sans-serif">This trainer needs JavaScript. Turn it on in your browser settings, then reload the page.</p></noscript>
+
+<!-- ============================ the board: pick a call ============================ -->
+<section id="start">
+  <header class="wardbar">
+    <a class="home" href="index.html" aria-label="Back to OR Sim"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 1 2 8l6 7"/></svg><span>OR Sim</span></a>
+    <h1>Airway Lab</h1>
+    <div class="modesw" role="group" aria-label="How to play">
+      <button type="button" data-mode="guided" aria-pressed="true">Practice</button>
+      <button type="button" data-mode="exam" aria-pressed="false">Test</button>
+    </div>
+  </header>
+  <p class="wardsub" id="modeLine">Pick a call. Follow the glow.</p>
+  <ol id="calls" class="board"></ol>
+  <div id="acct"></div>
+  <p class="fine">Training aid only. Not clinically reviewed. Not for patient care.</p>
+</section>
+
+<!-- ============================ at the patient's side ============================ -->
+<section id="call" hidden>
+  <div id="top">
+    <header id="bar">
+      <button type="button" id="quit" class="ib" aria-label="All calls"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 1 2 8l6 7"/></svg></button>
+      <div id="caseName"></div>
+      <div id="clock" role="timer" aria-label="Time left"><b>00:00</b><small>left</small></div>
+      <div id="speed" role="group" aria-label="Clock speed">
+        <button type="button" data-s="1" aria-pressed="true">1x</button><button type="button" data-s="6" aria-pressed="false" id="sp6">6x</button>
+      </div>
+      <button type="button" id="sound" class="ib" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 22 18" aria-hidden="true"><path d="M2 6.5h3.5L10 3v12l-4.5-3.5H2z"/><path class="on" d="M13.5 6a4 4 0 0 1 0 6M16 3.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="m14 6 5 6m0-6-5 6"/></svg></button>
+    </header>
+    <div id="guide" role="status" aria-live="polite"><i aria-hidden="true"></i><span id="guideText"></span></div>
+    <div id="paused" hidden><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M2 1v10M8 1v10"/></svg>Paused while you read</div>
+  </div>
+
+  <main id="stage">
+    <section id="scene" aria-label="The patient">
+      <!-- what you see: the patient, head and chest -->
+      <div id="view">
+        <svg id="fig" viewBox="0 0 360 158" aria-hidden="true">
+          <rect id="mat" class="mat" x="4" y="4" width="352" height="150" rx="12"/>
+          <g id="ground"><rect class="pad" x="4" y="132" width="352" height="13" rx="5"/><rect class="pillow" x="20" y="122" width="100" height="14" rx="7"/></g>
+          <rect id="chair" class="chair" x="96" y="58" width="13" height="100" rx="5"/>
+          <g id="bust">
+            <g id="torso">
+              <path class="skin" d="M124 88c26-8 48-24 82-26 38-2 66 10 98 16l56 4v50H124z"/>
+              <path class="cloth" d="M150 78c22-12 38-15 56-16 38-2 66 10 98 16l56 4v50H148z"/>
+              <path class="seam" d="M150 78c8 4 12 12 12 24"/>
+            </g>
+            <g id="arm">
+              <path class="cloth2" d="M170 104c30-6 66 2 100 8v16l-100 2z"/>
+              <path class="skin" d="M270 112l46 4c8 1 12 4 12 8s-4 6-12 6l-46-2z"/>
+              <rect class="skin" x="322" y="120.500" width="26" height="7" rx="3.500"/>
+              <g id="gProbe"><path class="wire" d="M349 123c8 0 9-12 9-26"/><rect class="probe" x="331" y="115" width="19" height="17" rx="3.500"/><circle class="led" cx="340.500" cy="123.500" r="2.400"/></g>
+            </g>
+            <path id="armSide" class="skinline" d="M156 100c-12-22-22-34-34-44"/>
+            <g id="head">
+              <path class="skin" d="M128 88c-6-6-10-12-15-16-3-3-5-4-8-4l-4-2h-4c-2-1-4-2-6-3l-5-15c-4 6-9 12-14 14-8 1-14 0-20 2-10 6-16 18-14 32 2 18 14 32 36 34 16 1 30-2 40-6h14z"/>
+              <path id="hairF" class="hair" d="M50 66c-14 8-20 24-16 42 3 14 14 24 30 26l44 2c8 0 10-10 2-12l-28-4c-10-6-14-16-14-28z"/><path class="hair" d="M52 64c-10 6-16 18-14 32 2 18 14 32 36 34-12-12-18-28-16-42 1-10 2-18-6-24z"/>
+              <ellipse class="ear" cx="86" cy="100" rx="6.500" ry="9"/>
+              <path id="eye" class="line" d="M66 74c2 2 5 2 7 0"/>
+              <path id="lips" class="lips" d="M97.500 66.500l3.500 1.200 4 .800"/>
+              <path id="vomit" class="vomit" d="M96 66c2-7 11-6 13 0 2 7-3 12-1 20-6-2-14-10-12-20z"/>
+              <!-- your gloved hands -->
+              <g id="gTilt"><rect class="glove" x="44" y="56" width="26" height="11" rx="5.500" transform="rotate(-8 57 61)"/><rect class="glove" x="108" y="74" width="16" height="9" rx="4.500" transform="rotate(48 116 78)"/></g>
+              <g id="gJaw"><rect class="glove" x="98" y="92" width="24" height="10" rx="5" transform="rotate(-20 110 97)"/><rect class="glove" x="104" y="76" width="9" height="20" rx="4.500" transform="rotate(14 108 86)"/></g>
+              <!-- adjuncts -->
+              <g id="gOpa"><path class="adj" d="M101 66v-5"/><rect class="flange" x="94" y="57.500" width="14" height="5" rx="2.500"/></g>
+              <g id="gNpa"><path class="adj npa" d="M90 62l-2-6"/><rect class="flange npa" x="82" y="52" width="11" height="4.500" rx="2.200" transform="rotate(-16 87 54)"/></g>
+              <g id="gSga"><path class="tubeo" d="M101 66c1-12 4-22 8-32"/><path class="tubei" d="M101 66c1-12 4-22 8-32"/><rect class="conn" x="104" y="24" width="12" height="11" rx="2" transform="rotate(20 110 30)"/><path id="gStrap" class="strapl" d="M104 52c10 10 4 44-18 50M103 50c-16-2-34 6-44 20"/></g>
+              <!-- oxygen on the face -->
+              <g id="gCan"><path class="o2line" d="M90 61c3 14 0 30-5 38"/><path class="o2line" d="M85 99c26 12 58 4 86 20"/><path class="prong" d="M88 60l3 3"/></g>
+              <g id="gNrb"><path class="strapl" d="M74 58c-12 8-20 26-22 44"/><g id="nrbRes" class="res"><rect x="100" y="2" width="42" height="24" rx="10" transform="rotate(-24 104 30)"/></g><path class="maskc" d="M68 63c2-23 28-37 42-21 7 9 10 22 7 35z"/><circle class="valvec" cx="92" cy="46" r="4"/><path class="o2line" d="M112 60c20 10 40 30 62 46"/></g>
+              <!-- bag-mask -->
+              <g id="gBvm">
+                <g id="bvmMask"><path class="maskb" d="M68 63c2-23 28-37 42-21 7 9 10 22 7 35z"/><path class="cushion" d="M69 63l48 14"/></g>
+                <g id="bvmBag"><rect id="figCo2" class="co2box" x="82" y="24" width="20" height="9" rx="2"/><rect class="conn" x="86" y="12" width="12" height="24" rx="2"/><rect class="valveb" x="80" y="8" width="24" height="14" rx="3"/><ellipse id="figBag" class="bagb" cx="138" cy="15" rx="36" ry="12"/><path class="bagrib" d="M122 6v18M138 3v24M154 6v18"/></g>
+              </g>
+              <path id="gSuc" class="catheter" d="M101 67c6-18 24-36 44-58"/>
+            </g>
+          </g>
+        </svg>
+        <div id="oxi" aria-label="Pulse oximeter"><div class="lcd"><b id="oxiN">--</b><small>%SpO₂</small><i id="oxiDot"></i></div><span id="oxiPr">Pulse --</span></div>
+        <div id="capno" hidden aria-label="Carbon dioxide monitor"><svg viewBox="0 0 96 30" preserveAspectRatio="none" aria-hidden="true"><path id="capWave" d="M0 26h96"/></svg><b id="capN">0</b><small>CO₂</small></div>
+        <div id="chips"></div>
+        <div id="busy" hidden><span></span><i></i></div>
+        <div id="finding" role="status" aria-live="polite"><p></p></div>
+      </div>
+      <dl id="signs">
+        <div><dt>Colour</dt><dd id="sCol"></dd></div>
+        <div><dt>Breathing</dt><dd id="sRate"></dd></div>
+        <div><dt>Chest</dt><dd id="sChest"></dd></div>
+        <div><dt>Sounds</dt><dd id="sSound"></dd></div>
+      </dl>
+      <div id="zones" role="group" aria-label="Put your hands on the patient">
+        <button type="button" class="zb" data-w="zone:head"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="6.500"/><path d="M7 20c1-3 3-4 5-4s4 1 5 4"/></svg>Head</button>
+        <button type="button" class="zb" data-w="zone:mouth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12c3-4 5-5 8-3 3-2 5-1 8 3-3 4-5 5-8 5s-5-1-8-5z"/><path d="M4 12h16"/></svg>Mouth and nose</button>
+        <button type="button" class="zb" data-w="zone:chest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5c4 0 6 2 6 5 0-3 2-5 6-5 2 4 2 10 0 14-4 0-6-2-6-5 0 3-2 5-6 5-2-4-2-10 0-14z"/></svg>Chest and body</button>
+      </div>
+
+      <!-- call 1: the check sheet instead of a patient -->
+      <div id="checkCard" class="paper" hidden>
+        <b class="hd">Oxygen check sheet</b>
+        <p id="ckJob"></p>
+        <p id="ckRes"></p>
+        <div class="ckrow"><span>Gauge pressure</span><button type="button" class="box" data-w="fld:psi" id="ckPsi" aria-label="Write the pressure"></button><em>psi</em></div>
+        <div class="ckrow"><span>Minutes left</span><button type="button" class="box" data-w="fld:min" id="ckMin" aria-label="Write the minutes"></button><em>min</em></div>
+        <div class="ckdec"><button type="button" class="tickb" data-w="decide:keep" id="ckKeep"><i></i>Keep in service</button><button type="button" class="tickb" data-w="decide:swap" id="ckSwap"><i></i>Swap for the spare</button></div>
+      </div>
+
+      <div id="handbar">
+        <span class="hl">In hand</span><b id="handName">Nothing</b>
+        <button type="button" class="hbtn" data-w="take:none" id="putDown">Put down</button>
+        <button type="button" class="hbtn fin" data-w="finish" id="finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 1h12l-2.500 4L17 13H5"/></svg>Finish</button>
+      </div>
+      <ol id="log" aria-label="What you found"></ol>
+    </section>
+
+    <nav id="tabs" role="tablist" aria-label="Kit">
+      <button type="button" role="tab" data-tab="o2" aria-selected="true">Oxygen</button>
+      <button type="button" role="tab" data-tab="bag" aria-selected="false">Bag-mask</button>
+      <button type="button" role="tab" data-tab="air" aria-selected="false">Airway kit</button>
+    </nav>
+
+    <!-- ============ oxygen cylinder, regulator, cannula, non-rebreather ============ -->
+    <section class="tray" id="trayO2" data-tray="o2" aria-label="Oxygen">
+      <h2 class="th">Oxygen</h2>
+      <div class="o2top">
+        <div class="cyl" id="cyl" aria-label="Oxygen cylinder">
+          <svg viewBox="0 0 70 128" aria-hidden="true">
+            <g class="tank"><rect class="post" x="27" y="8" width="16" height="20" rx="2"/><path class="shoulder" d="M12 52c0-16 10-22 23-22s23 6 23 22z"/><rect class="body" x="12" y="50" width="46" height="84" rx="3"/><path class="shine" d="M18 56v70"/></g>
+            <g class="reg" id="regArt"><rect class="yoke" x="17" y="4" width="36" height="20" rx="4"/><path class="tee" d="M6 14h12M6 8v12"/><rect class="regbody" x="50" y="8" width="16" height="12" rx="2"/><path class="hissl" d="M14 26l-8 6M20 28l-4 9M52 27l7 7"/></g>
+          </svg>
+          <div class="cyl-lbl"><b>OXYGEN</b><span id="cylSize">Size D</span><span>Factor</span><span id="cylFac">0.16</span></div>
+        </div>
+        <button type="button" class="ctl valve" data-w="valve" id="valve" aria-label="Cylinder valve">
+          <svg viewBox="0 0 76 76" aria-hidden="true"><circle class="vring" cx="38" cy="38" r="33"/><path class="varrow" d="M16 26a25 25 0 0 1 14-12"/><path class="vhead" d="m13 20 3 8 7-4"/><circle class="vpost" cx="38" cy="38" r="15"/><g id="wrench"><rect class="wr" x="32" y="6" width="12" height="64" rx="6"/><rect class="wrsq" x="33" y="33" width="10" height="10" rx="1.500"/></g></svg>
+          <span class="cap" id="valveCap">Valve closed</span>
+        </button>
+        <div class="ctl gauge" id="gauge" role="img" aria-label="Pressure gauge">
+          <svg viewBox="0 0 124 124" aria-hidden="true"><circle class="gbez" cx="62" cy="62" r="59"/><circle class="gface" cx="62" cy="62" r="52"/><path class="gred" id="gRed" d=""/><g id="gTicks"></g><g id="needle"><path class="ndl" d="M62 68V22"/><circle class="nhub" cx="62" cy="62" r="6"/></g></svg>
+          <div id="gNums" aria-hidden="true"></div><span class="cap">psi × 100</span>
+        </div>
+        <div class="ctl flow" id="flow" role="group" aria-label="Flow selector">
+          <svg viewBox="0 0 100 100" aria-hidden="true"><g id="knob"><circle class="kn" cx="50" cy="50" r="46"/><g id="knurl"></g></g><circle class="kwin" cx="50" cy="50" r="27"/></svg>
+          <b id="flowNum">0</b><small>L/min</small>
+          <button type="button" class="half dn" data-w="flow:down" aria-label="Turn the flow down one stop"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+          <button type="button" class="half up" data-w="flow:up" aria-label="Turn the flow up one stop"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
+        </div>
+      </div>
+      <div class="regrow">
+        <button type="button" class="rb" data-w="handle" id="bHandle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M12 6v12M8 18h8"/></svg><span>Regulator</span><b></b></button>
+        <button type="button" class="rb" data-w="washer" id="bWasher"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.500"/></svg><span>Washer</span><b></b></button>
+        <button type="button" class="rb" data-w="spare" id="bSpare"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="8" height="14" rx="2"/><path d="M8 10c0-4 2-5 4-5s4 1 4 5M12 2v3"/></svg><span>Spare</span><b></b></button>
+      </div>
+      <div class="devrow">
+        <div class="dev" id="devCan">
+          <button type="button" class="pick" data-w="take:cannula" data-item="cannula">
+            <svg viewBox="0 0 120 50" aria-hidden="true"><path class="o2art" d="M48 12C30 12 14 16 12 26c-2 12 22 18 48 20M72 12c18 0 34 4 36 14 2 12-22 18-48 20"/><path class="o2art" d="M55 9V3M65 9V3"/><rect class="o2art fillc" x="48" y="8" width="24" height="8" rx="4"/><rect class="o2art fillc" x="55" y="42" width="10" height="7" rx="2"/></svg>
+            <span>Nasal cannula</span><b></b>
+          </button>
+          <button type="button" class="port" data-w="tube:cannula" id="portCan"><i></i><span>O₂ tube</span></button>
+        </div>
+        <div class="dev" id="devNrb">
+          <button type="button" class="pick" data-w="take:nrb" data-item="nrb">
+            <svg viewBox="0 0 120 50" aria-hidden="true"><path class="maskart" d="M16 40c0-22 12-36 28-36s28 14 28 36c-16 6-40 6-56 0z"/><circle class="o2art" cx="44" cy="22" r="5"/><g id="resArt"><rect class="resart" x="74" y="8" width="40" height="34" rx="12"/></g><path class="o2art" d="M66 34h10"/></svg>
+            <span>Non-rebreather</span><b></b>
+          </button>
+          <div class="ports"><button type="button" class="port" data-w="tube:nrb" id="portNrb"><i></i><span>O₂ tube</span></button><button type="button" class="port fill" data-w="fill" data-hold="fill" id="bFill"><span>Thumb on valve</span></button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ bag-valve-mask ============ -->
+    <section class="tray off" id="trayBag" data-tray="bag" aria-label="Bag-mask">
+      <h2 class="th">Bag-mask</h2>
+      <div class="bvm" id="bvm">
+        <svg viewBox="0 0 300 120" aria-hidden="true">
+          <path class="o2hose" id="bvmHose" d="M268 92c10 18 30 22 44 22"/>
+          <g id="resBag"><path class="resb" d="M222 36c26-14 62-10 70 12 6 18-8 36-34 40-18 2-30-6-38-16z"/></g>
+          <rect class="collar" x="208" y="44" width="16" height="36" rx="3"/>
+          <g id="bagArt"><ellipse class="bagb" cx="150" cy="62" rx="62" ry="40"/><path class="bagrib" d="M112 32c-8 18-8 42 0 60M150 22v80M188 32c8 18 8 42 0 60"/></g>
+          <rect class="valveb" x="70" y="46" width="24" height="32" rx="4"/><rect id="co2Art" class="co2box" x="56" y="50" width="16" height="24" rx="3"/>
+          <rect class="conn" x="48" y="54" width="14" height="16" rx="2"/>
+          <g id="maskArt"><path class="maskb" d="M50 18c-26 4-44 22-44 44s18 40 44 44z"/><path class="cushion" d="M8 62c0-22 16-40 40-44"/><path class="cushion" d="M8 62c0 22 16 40 40 44"/></g>
+        </svg>
+        <button type="button" class="hit hMask" data-w="mask" aria-label="Mask on or off the face"></button>
+        <button type="button" class="hit hBag" data-w="bag" data-hold="bag" aria-label="Squeeze the bag"></button>
+        <button type="button" class="hit hPort" data-w="tube:bvm" aria-label="Oxygen tubing on the bag"></button>
+      </div>
+      <div class="bvmcap"><span id="capMask">Mask</span><span id="capBag">Bag</span><span id="capPort">O₂ tube</span></div>
+      <div class="row2">
+        <button type="button" class="kb" data-w="duo" id="bDuo"><span>Two hands on the mask</span><b></b></button>
+        <button type="button" class="kb" data-w="handover" id="bHand"><span>Partner takes the bag</span><b></b></button>
+      </div>
+      <div class="row2">
+        <button type="button" class="kb" data-w="co2" id="bCo2"><span>CO₂ adapter</span><b></b></button>
+        <button type="button" class="kb" data-w="strap" id="bStrap"><span>Tube strap</span><b></b></button>
+      </div>
+      <p class="bagline"><b id="goodN"></b><span id="bagLine"></span></p>
+    </section>
+
+    <!-- ============ suction and airway adjuncts ============ -->
+    <section class="tray off" id="trayAir" data-tray="air" aria-label="Airway kit">
+      <h2 class="th">Airway kit</h2>
+      <div class="suc">
+        <div class="sucunit" id="sucUnit" aria-hidden="true"><svg viewBox="0 0 96 60"><rect class="sbody" x="2" y="14" width="92" height="44" rx="6"/><rect class="scan" x="8" y="4" width="34" height="48" rx="5"/><rect class="sfluid" id="sucFluid" x="10" y="40" width="30" height="10" rx="2"/><circle class="sdial" cx="68" cy="34" r="15"/><path class="sndl" id="sucNdl" d="M68 34l-9 7"/><path class="shose" d="M26 4c0-6 40-6 60 2"/></svg></div>
+        <button type="button" class="kb" data-w="suctionpower" id="bSuc"><span>Suction unit</span><b></b></button>
+        <button type="button" class="kit" data-w="take:suction" data-item="suction"><svg viewBox="0 0 40 24" aria-hidden="true"><path class="kart" d="M3 4h16c10 0 16 6 18 16"/><circle class="kart" cx="5" cy="4" r="2.500"/></svg><span>Rigid catheter</span><b></b></button>
+      </div>
+      <div class="roll" id="roll"></div>
+      <div class="row4">
+        <button type="button" class="kb sm" data-w="lube" id="bLube"><span>Lubricant</span><b></b></button>
+        <button type="button" class="kb sm" data-w="probe" id="bProbe"><span>Oximeter</span><b></b></button>
+        <button type="button" class="kit sm" data-w="take:nalox" data-item="nalox" id="bNalox"><span>Naloxone</span><b></b></button>
+        <button type="button" class="kb sm" data-w="backup" id="bRadio"><span>Radio</span><b></b></button>
+      </div>
+    </section>
+  </main>
+  <p class="fine">Training aid only. Not clinically reviewed. Not for patient care.</p>
+</section>
+
+<div id="sheet" hidden role="dialog" aria-modal="false" aria-labelledby="shTitle" tabindex="-1"></div>
+<div id="debrief" hidden role="dialog" aria-modal="true" aria-labelledby="dbTitle"><div id="debriefCard"></div></div>
+<div id="autoOut" hidden></div>
+
+<script type="module" src="airwaylab.js"></script>
+</body>
+</html>

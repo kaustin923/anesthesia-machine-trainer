@@ -110,7 +110,7 @@ async function draw() {
   const ask = loose ? `<div class="panel ask"><p><b>${loose} score${loose === 1 ? '' : 's'} on this device</b> ${loose === 1 ? 'was' : 'were'} saved while nobody was signed in. Add ${loose === 1 ? 'it' : 'them'} to your account?</p><span class="ask-b"><button class="primary" data-claim="1">Add</button><button data-claim="0">Not mine</button></span></div>` : '';
   const downNote = down ? 'Your account could not be reached. These are the scores kept on this device.' : '';
   if (!n) {
-    body.innerHTML = `${ask}<div class="panel empty"><h2>No graded runs yet</h2>${downNote ? `<p>${downNote}</p>` : ''}<p>Finish a run in Guided or Test mode, in any module, and it shows up here with what you missed.</p><div class="mods">${MODS.filter(m => m[0] !== 'air').map(m => `<a class="btn" href="${m[2]}">${m[1]}</a>`).join('')}</div></div>`;
+    body.innerHTML = `${ask}<div class="panel empty"><h2>No graded runs yet</h2>${downNote ? `<p>${downNote}</p>` : ''}<p>Finish a run in Guided or Test mode, in any module, and it shows up here with what you missed.</p><div class="mods">${MODS.map(m => `<a class="btn" href="${m[2]}">${m[1]}</a>`).join('')}</div></div>`;
     return wire();
   }
   const scored = rows.filter(r => r.pct != null), passed = rows.filter(r => r.passed).length, best = scored.length ? Math.max(...scored.map(r => r.pct)) : null, last5 = scored.slice(0, 5), avg5 = last5.length ? Math.round(last5.reduce((a, r) => a + r.pct, 0) / last5.length) : null, tests = rows.filter(r => r.test).length, refused = rows.filter(r => r.refused).length, here = rows.filter(r => r.local).length - refused;
