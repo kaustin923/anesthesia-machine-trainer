@@ -2,13 +2,14 @@
 // Load sim.html?notrack=1, then in the console:  const { follow } = await import('./glow-check.js'); console.log(await follow('reed'));
 const zz = ms => new Promise(r => setTimeout(r, ms)), vis = n => n && !n.hidden && n.getBoundingClientRect().width > 0;
 const ev = (n, type) => n.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1 }));
-export async function follow(pid = 'reed', comp = 'none', maxSec = 240) {
+export async function follow(pid = 'reed', comp = 'none', maxSec = 240, drill = null) {
   const app = window.__orapp, def = app.PATIENTS.find(p => p.id === pid);
   [...document.querySelectorAll('#ptPick button')].find(b => b.textContent.includes(def.name)).click(); document.getElementById('compPick').value = comp;
-  app.begin('guided'); const sim = window.__or.sim, S = app.S, pt = S.pt, r5 = n => Math.round(n / 5) * 5, old = def.age >= 65, steps = []; S.fromScript = true;
-  const dose = (k, t) => k === 'fentanyl' ? Math.min(150, Math.round(1.5 * pt.doseWt(k) / 25) * 25) : k === 'propofol' ? r5((/Not breaking|Still awake/.test(t) ? 0.5 : old ? 1.2 : 2) * pt.doseWt(k)) : k === 'rocuronium' ? r5(0.7 * pt.doseWt(k)) : k === 'phenylephrine' ? 100 : k === 'cefazolin' ? (def.wt >= 120 ? 3000 : 2000) : k === 'succinylcholine' ? r5(1 * def.wt) : 0;
+  if (drill) app.startDrill(drill); else app.begin('guided'); const sim = window.__or.sim, S = app.S, pt = S.pt, r5 = n => Math.round(n / 5) * 5, old = def.age >= 65, steps = []; S.fromScript = true;
+  const dose = (k, t) => k === 'fentanyl' ? Math.min(150, Math.round(1.5 * pt.doseWt(k) / 25) * 25) : k === 'propofol' ? r5((/Not breaking|Still awake/.test(t) ? 0.5 : old ? 1.2 : 2) * pt.doseWt(k)) : k === 'rocuronium' ? r5(0.7 * pt.doseWt(k)) : k === 'phenylephrine' ? 100 : k === 'cefazolin' ? (def.wt >= 120 ? 3000 : 2000) : k === 'succinylcholine' ? r5(1 * def.wt) : k === 'ondansetron' ? 4 : k === 'sugammadex' ? +(/: (\d+) mg/.exec(t) || [0, 0])[1] : 0;
   const machine = t => { const ibw = pt.ibw;
     if (/Bag → Vent/.test(t)) Object.assign(sim, { mode: 'vent', tv: Math.round(7 * ibw / 10) / 100, peep: 5 }); else if (/^Ventilator/.test(t)) Object.assign(sim, { tv: Math.round(7 * ibw / 10) / 100, peep: 5 });
+    else if (/Sevoflurane off/.test(t)) sim.vapDial = 0; else if (/Air off/.test(t)) sim.airFlow = 0; else if (/APL valve open/.test(t)) sim.apl = 0; else if (/Vent → Bag/.test(t)) sim.mode = 'bag';
     else if (/APL/.test(t)) { sim.apl = 20; if (/oxygen 10/.test(t)) sim.o2Flow = 10; } else if (/Sevoflurane/.test(t)) sim.vapDial = 2.5; else if (/Raise the rate/.test(t)) sim.rr += 2;
     else if (/Fresh gas/.test(t)) { sim.o2Flow = 1; sim.n2oFlow = 0; } else if (/Add air/.test(t)) sim.airFlow = 1; else if (/xygen/.test(t)) sim.o2Flow = 10; else return false; return true; };
   let last = '', same = 0; const t0 = performance.now();
@@ -21,9 +22,9 @@ export async function follow(pid = 'reed', comp = 'none', maxSec = 240) {
     if (atM && h.st === 'machine') { if (!machine(h.t)) return { pid, comp, stuck: 'machine: ' + h.t, steps }; steps.push('[machine] ' + h.t); await zz(400); continue; }
     const all = [...document.querySelectorAll('.glow, .spot.next')].filter(vis), main = all.filter(n => !n.closest('#speed') && !n.classList.contains('lab')), n = main[0] || all[0];
     const key = h.t.replace(/\d+/g, '#') + '|' + (n ? n.innerText.trim() : 'none'); same = key === last ? same + 1 : 0; last = key;
-    if (!n && (document.querySelector('.n.look') || /Hold the seal|Wait for|Keep bagging|takes a minute|needs a few seconds/.test(h.t))) { if (same > 400) return { pid, comp, stuck: 'wait never ended: ' + h.t, steps }; continue; }
+    if (!n && (document.querySelector('.n.look') || /Hold the seal|Wait for|Watch for|Keep bagging|takes a minute|needs a few seconds|Watch the chest/.test(h.t))) { if (same > 400) return { pid, comp, stuck: 'wait never ended: ' + h.t, steps }; continue; }
     if (!n) { if (same > 25) return { pid, comp, stuck: 'nothing glows for: ' + h.t, station: S.station, steps }; continue; }
-    const waiting = n.closest('#speed') || /Hold the seal|Keep bagging|Wait for|Mask ventilate until/.test(h.t);
+    const waiting = n.closest('#speed') || /Hold the seal|Keep bagging|Hands off the bag|Wait for|Mask ventilate until/.test(h.t);
     if (same > (waiting ? 200 : 40)) return { pid, comp, stuck: h.t, target: n.innerText.trim() || n.tagName, steps };
     if (same === 0) steps.push((n.innerText.trim().replace(/\n/g, ' ') || n.tagName) + '  <-  ' + h.t);
     if (n.tagName === 'INPUT') { const k = n.closest('.drug').dataset.d; n.value = dose(k, h.t); n.dispatchEvent(new Event('input', { bubbles: true })); continue; }

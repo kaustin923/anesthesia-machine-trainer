@@ -115,5 +115,30 @@ console.log('Rescue with self-inflating bag');
 s = base(); s.f.crossover = true; s.o2Flow = 4; s.airFlow = 0; s.run(150); s.ambu = true; s.run(180);
 check('patient recovers on backup O2 despite machine fault', s.spo2 > 95, snap(s));
 
+console.log('Wake-up: reversal and washout (patient model)');
+{ const { Patient } = require('../patient.js');
+  const mk = (roc, o) => { const m = new Sim(); Object.assign(m, { tv: 0.5, rr: 12, o2Flow: 1, airFlow: 1, vapDial: 2 }, o || {}); const p = new Patient({ age: 45, sex: 'M', wt: 70, ht: 178, map: 93, hr: 74 }); p.A.rocuronium = p.Ce.rocuronium = roc; p.A.fentanyl = p.Ce.fentanyl = 0.4; return [m, p]; };
+  const go = (m, p, sec) => { for (let i = 0; i < sec / 0.02; i++) { p.step(0.02, m); m.step(0.02); } };
+  let [m, p] = mk(0.455); go(m, p, 60); const n0 = p.tof; p.give('sugammadex', 140); go(m, p, 180);
+  check('sugammadex 2 mg/kg clears a 2-twitch block', n0 === 2 && p.tofRatio >= 0.9, 'tof0 ' + n0 + ' ratio ' + p.tofRatio.toFixed(2));
+  [m, p] = mk(0.72); go(m, p, 60); const d0 = p.tof; p.give('sugammadex', 140); go(m, p, 300);
+  check('sugammadex 2 mg/kg does not clear a deep block', d0 === 0 && p.tofRatio < 0.9, 'tof ' + p.tof + ' ratio ' + p.tofRatio.toFixed(2));
+  p.give('sugammadex', 140); go(m, p, 180); check('a second 2 mg/kg (4 in all) does', p.tofRatio >= 0.9, 'ratio ' + p.tofRatio.toFixed(2));
+  [m, p] = mk(0.62); go(m, p, 60); p.give('neostigmine', 3.5); p.give('glycopyrrolate', 0.7); go(m, p, 300);
+  check('neostigmine cannot reverse a deep block', p.tof < 4, 'tof ' + p.tof);
+  [m, p] = mk(0.455); go(m, p, 60); const hr0 = p.hr; p.give('neostigmine', 3.5); p.give('glycopyrrolate', 0.7); go(m, p, 300);
+  check('neostigmine from 2 twitches: four twitches back, ratio still under 0.9 at 5 minutes', p.tof === 4 && p.tofRatio < 0.9 && p.tofRatio > 0.3, 'tof ' + p.tof + ' ratio ' + p.tofRatio.toFixed(2));
+  check('with glycopyrrolate the heart rate holds', Math.abs(p.hr - hr0) < 20, 'hr ' + hr0.toFixed(0) + ' -> ' + p.hr.toFixed(0));
+  [m, p] = mk(0.455); go(m, p, 60); const hr1 = p.hr; p.give('neostigmine', 3.5); go(m, p, 180);
+  check('neostigmine alone slows the heart', p.hr < hr1 - 15, 'hr ' + hr1.toFixed(0) + ' -> ' + p.hr.toFixed(0));
+  [m, p] = mk(0); go(m, p, 120); const asleep = !p.conscious && p.macFrac > 0.8; Object.assign(m, { vapDial: 0, o2Flow: 10, airFlow: 0 }); go(m, p, 100); const at100 = p.conscious; go(m, p, 260);
+  check('agent off at 10 L/min: asleep at 100 s, awake by 6 minutes', asleep && !at100 && p.conscious, 'MAC ' + p.macFrac.toFixed(2));
+  { const q = new Patient({ age: 38, sex: 'M', wt: 84, ht: 180, map: 90, hr: 98 }); q.give('fentanyl', 125); for (let i = 0; i < 1000; i++) q.step(0.02, null); q.give('propofol', 170); for (let i = 0; i < 150; i++) q.step(0.02, null); q.give('succinylcholine', 100);
+    let loc = null, half = null, zero = null, back = null; for (let i = 0; i < 40000; i++) { q.step(0.02, null); const t = i * 0.02; if (loc == null && !q.conscious) loc = t; if (half == null && q.block > 0.5) half = t; if (zero == null && q.tof === 0) zero = t; if (zero != null && back == null && q.tof === 4) back = t; }
+    check('rapid sequence: asleep before the succinylcholine bites, relaxed in about a minute, twitches back in 5 to 10', loc < half && zero > 40 && zero < 90 && back > 300 && back < 600, `asleep ${loc.toFixed(0)} s, half block ${half.toFixed(0)} s, 0 twitches ${zero.toFixed(0)} s, 4 twitches ${back.toFixed(0)} s`); }
+  const [m2, p2] = mk(0); go(m2, p2, 120); Object.assign(m2, { vapDial: 0, o2Flow: 0.5, airFlow: 0 }); go(m2, p2, 360);
+  check('low fresh gas flow keeps the patient asleep longer', p2.macFrac > p.macFrac + 0.1 && !p2.conscious, 'MAC ' + p2.macFrac.toFixed(2) + ' vs ' + p.macFrac.toFixed(2));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

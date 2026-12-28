@@ -17,7 +17,7 @@
     lidocaine:      { name: 'Lidocaine 2%', cls: 'Local anesthetic', unit: 'mg', conc: 20, label: '#9aa4ad', on: 45, off: 600, perKg: true },
     propofol:       { name: 'Propofol', cls: 'Induction agent', unit: 'mg', conc: 10, label: '#f5e04a', on: 20, off: 420, perKg: true },
     rocuronium:     { name: 'Rocuronium', cls: 'Neuromuscular blocker', unit: 'mg', conc: 10, label: '#ef5350', on: 45, off: 2400, perKg: true },
-    succinylcholine:{ name: 'Succinylcholine', cls: 'Neuromuscular blocker', unit: 'mg', conc: 20, label: '#ef5350', on: 30, off: 360, perKg: true },
+    succinylcholine:{ name: 'Succinylcholine', cls: 'Neuromuscular blocker', unit: 'mg', conc: 20, label: '#ef5350', on: 45, off: 480, perKg: true },
     phenylephrine:  { name: 'Phenylephrine', cls: 'Vasopressor', unit: 'mcg', conc: 100, label: '#b08adf', on: 30, off: 240 },
     ephedrine:      { name: 'Ephedrine', cls: 'Vasopressor', unit: 'mg', conc: 5, label: '#b08adf', on: 60, off: 600 },
     glycopyrrolate: { name: 'Glycopyrrolate', cls: 'Anticholinergic', unit: 'mg', conc: 0.2, label: '#6fbf73', on: 90, off: 1800 },
@@ -25,6 +25,8 @@
     cefazolin:      { name: 'Cefazolin', cls: 'Antibiotic', unit: 'mg', conc: 100, label: '#e8e8e8', on: 60, off: 7200 },
     ondansetron:    { name: 'Ondansetron', cls: 'Antiemetic', unit: 'mg', conc: 2, label: '#e8c9a0', on: 60, off: 7200 },
     dexamethasone:  { name: 'Dexamethasone', cls: 'Antiemetic / steroid', unit: 'mg', conc: 4, label: '#e8c9a0', on: 60, off: 7200 },
+    sugammadex:     { name: 'Sugammadex', cls: 'Reversal agent', unit: 'mg', conc: 100, label: '#f2a3b8', on: 30, off: 7200, perKg: true },
+    neostigmine:    { name: 'Neostigmine', cls: 'Reversal agent', unit: 'mg', conc: 1, label: '#f2a3b8', on: 150, off: 3000, perKg: true },
   };
 
   function weights(p) {
@@ -50,13 +52,14 @@
       this.anxiety = 1;
       this.map = p.map; this.hr = p.hr; this.mapTarget = p.map;
       this.block = 0; this.hyp = 0; this.drive = 1; this.macFrac = 0;
+      this.sugCap = 0;                  // rocuronium the sugammadex on board can still bind (same units as A.rocuronium)
       this.awareT = 0; this.lowMapT = 0; this.minMap = p.map; this.fascT = -1;
       this.nibp = { on: false, interval: 150, last: -999, measuring: -1, sys: null, dia: null, map: null, at: null };
     }
     // Weight the model (and the debrief) uses for a per-kg drug.
     doseWt(drug) {
       if (!this.obese) return this.p.wt;
-      if (drug === 'succinylcholine') return this.p.wt;
+      if (drug === 'succinylcholine' || drug === 'sugammadex' || drug === 'neostigmine') return this.p.wt;
       if (drug === 'rocuronium') return this.ibw;
       return this.lbw;
     }
@@ -65,8 +68,11 @@
       this.given.push({ t: this.t, drug, amount });
       this.pending.push({ t: this.t + 15, drug, amount });   // arm-to-brain circulation time
     }
-    get conscious() { return this.hyp < 1; }
+    // once roused at the end of a case, a patient does not drift straight back to sleep at the threshold
+    get conscious() { return this.hyp < (this.roused ? 1.3 : 1); }
     get tof() { const b = this.block; return b < 0.75 ? 4 : b < 0.8 ? 3 : b < 0.85 ? 2 : b < 0.9 ? 1 : 0; }
+    // quantitative train-of-four ratio (fourth twitch over first); 0.9 or more is the usual bar for extubation
+    get tofRatio() { return this.tof < 4 ? 0 : clamp(1 - this.block / 0.75, 0, 1); }
     get sys() { return this.map + 0.667 * this.pp; }
     get dia() { return this.map - 0.333 * this.pp; }
     get pp() { return clamp(20 + this.map * 0.32, 18, 70); }
@@ -79,6 +85,7 @@
           const d = DRUGS[b.drug];
           this.A[b.drug] += d.perKg ? b.amount / this.doseWt(b.drug) : b.amount;
           if (b.drug === 'succinylcholine') this.fascT = this.t;
+          if (b.drug === 'sugammadex') this.sugCap += 0.2 * b.amount / this.p.wt;   // 2 mg/kg clears a moderate block, 4 mg/kg a deep one
           this.pending.splice(i, 1);
         }
       }
@@ -87,6 +94,9 @@
         this.Ce[k] += (this.A[k] - this.Ce[k]) * dt / d.on;
         this.A[k] -= this.A[k] * dt / d.off;
       }
+      // sugammadex binds rocuronium one for one until its capacity is used up; anything left over can let the block return
+      if (this.sugCap > 0) { const r = Math.min(this.sugCap, Math.max(this.A.rocuronium, this.Ce.rocuronium)) * Math.min(1, dt / 25);
+        this.A.rocuronium = Math.max(0, this.A.rocuronium - r); this.Ce.rocuronium = Math.max(0, this.Ce.rocuronium - r); this.sugCap -= r; }
       const C = this.Ce;
       // volatile agent: end-tidal fraction of age-adjusted MAC, taken from the lung compartment of the engine
       const ageMac = 2.0 * Math.pow(10, -0.00269 * (this.p.age - 40));
@@ -99,7 +109,9 @@
 
       // neuromuscular block
       const hill = (c, ec, g) => { const x = Math.pow(Math.max(0, c), g); return x / (x + Math.pow(ec, g)); };
-      this.block = clamp(Math.max(hill(C.rocuronium, 0.304, 4), hill(C.succinylcholine, 0.25, 4)), 0, 1);
+      // neostigmine raises the rocuronium level needed for a given block, with a ceiling: it cannot reverse a deep block
+      const neoE = Math.min(1, C.neostigmine / 0.05) * clamp((0.55 - C.rocuronium) / 0.1, 0, 1);
+      this.block = clamp(Math.max(hill(C.rocuronium, 0.304 * (1 + 0.9 * neoE), 4), hill(C.succinylcholine, 0.42, 4)), 0, 1);
 
       // breathing drive
       const dep = propE * 0.9 + fentE * 0.18 + midE * 0.08 + this.macFrac * 0.45;
@@ -119,7 +131,7 @@
       this.mapTarget = this.p.map * (1 - vd) * (1 + press) * (1 + 0.3 * stimNow + anx);
       this.map += (this.mapTarget - this.map) * dt / 20;
       let hrT = this.p.hr * (1 - 0.05 * fentE - 0.03 * propE) + 26 * stimNow + (this.conscious ? 9 * this.anxiety : 0)
-        - 8 * C.phenylephrine / 100 + 8 * C.ephedrine / 10 + 15 * C.glycopyrrolate / 0.2 + 25 * C.atropine / 0.5;
+        - 8 * C.phenylephrine / 100 + 8 * C.ephedrine / 10 + Math.max(-35, 15 * C.glycopyrrolate / 0.2 - 15 * C.neostigmine * this.p.wt) + 25 * C.atropine / 0.5;   // 0.2 mg of glycopyrrolate covers 1 mg of neostigmine
       if (this.map < 60) hrT += (60 - this.map) * 0.5;
       this.hr += (clamp(hrT, 30, 170) - this.hr) * dt / 12;
       this.minMap = Math.min(this.minMap, this.map);
@@ -135,7 +147,7 @@
 
       // couple to the breathing-system engine
       if (sim) {
-        sim.pt.drive = drive;
+        sim.pt.drive = drive * clamp(1 + 30 * (sim.body.co2 - 0.058), 1, 2);   // a rising CO2 makes a breathing patient breathe harder
         sim.pt.spRR = clamp(14 * (1 - 0.22 * fentE) + 4 * this.anxiety * (this.conscious ? 1 : 0), 6, 24);
         sim.hrBase = this.hr;
       }

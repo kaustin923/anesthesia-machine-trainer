@@ -269,9 +269,10 @@
           const src = (lungAttached && s.upperR < 30) ? s.insp : ROOM;
           s.lung.o2 -= o2use; for (const g in s.lung) s.lung[g] += o2use * (src[g] || 0);
         }
-        const fluxA = 0.012 * (s.lung.agent - s.body.agent);
+        // uptake is slow; a body loaded with agent gives it back to the lungs faster, so wake-up waits on ventilation and fresh gas flow
+        const fluxA = (s.lung.agent < s.body.agent ? 0.08 : 0.012) * (s.lung.agent - s.body.agent);
         s.lung.agent -= fluxA * dt / Va;
-        s.body.agent += fluxA * dt / 30;
+        s.body.agent += fluxA * dt / (fluxA < 0 ? 14 : 30);
         norm(s.lung);
         const pao2 = Math.max(0, s.lung.o2 * PB * 0.9 - 5);
         const sat = satFromPO2(pao2) * 100;

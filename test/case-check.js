@@ -10,12 +10,14 @@ export function run(pid, comp = 'none', mistakes = {}) {
   act('probe'); act('ecg'); act('cuffOn'); adv(() => pt.nibp.sys != null, 90);
   sim().o2Flow = 10; sim().apl = 0; act('mask'); if (!mistakes.noPreox) adv(() => has('preox'), 500);
   act('give', 'fentanyl', Math.min(150, Math.round(1.5 * pt.doseWt('fentanyl') / 25) * 25)); app.advance(20);
-  act('give', 'propofol', r5((old ? 1.2 : 2) * pt.doseWt('propofol'))); adv(() => !pt.conscious, 120); act('loc'); act('tape');
+  act('give', 'propofol', r5((old ? 1.2 : 2) * pt.doseWt('propofol')));
+  if (def.rsi && !mistakes.bagRsi) { act('give', 'succinylcholine', r5(1.2 * def.wt)); act('cricoid'); adv(() => !pt.conscious, 120); act('loc'); act('tape'); adv(() => pt.tof === 0, 200, 1); act('tof'); sim().apl = 20; }
+  else { adv(() => !pt.conscious, 120); act('loc'); act('tape');
   sim().apl = 20; act('jaw'); S.autoBag = true;
   if (comp === 'spasm') { adv(() => S.comp.active, 60); act('help'); act('larson'); app.advance(8); act('give', 'propofol', r5(0.5 * def.wt)); adv(() => !S.comp.active, 120); }
   if (comp === 'cantvent') { adv(() => S.comp.toldAt != null, 60); act('help'); act('opa'); app.advance(3); }
   adv(() => has('mv'), 90);
-  act('give', 'rocuronium', r5(0.7 * pt.doseWt('rocuronium'))); adv(() => pt.tof === 0, 400, 2); act('tof'); S.autoBag = false; sim().squeeze = false;
+  act('give', 'rocuronium', r5((def.rsi ? 1.1 : 0.7) * pt.doseWt('rocuronium'))); adv(() => pt.tof === 0, 400, 2); act('tof'); S.autoBag = false; sim().squeeze = false; }
   const tube = () => { act('intubate'); adv(() => S.intubated && !S.laryng, 40, 0.5); act('cuff'); for (const k of ['chestL', 'chestR', 'stomach']) { act('listen', k); adv(() => !S.steth, 10, 0.5); } };
   tube();
   if (comp === 'eso') { if (!has('esoSeen')) return { pid, comp, error: 'esophageal tube not recognised by listening' }; act('extubate'); S.autoBag = true; adv(() => S.comp.reox, 60); S.autoBag = false; sim().squeeze = false; tube(); }

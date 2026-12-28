@@ -24,7 +24,7 @@
 <footer><div class="wrap"><span>© 2026 OR Sim</span><a href="./">Home</a><a href="sim.html">Simulator</a><span class="grow"></span><a href="legal.html#terms">Terms</a><a href="legal.html#privacy">Privacy</a></div></footer>
 <script type="module">
 import * as PF from './platform.js';
-const PT = { reed: 'Marcus Reed · healthy adult', whitfield: 'Eleanor Whitfield · frail elder', ortiz: 'Daniel Ortiz · obese, sleep apnea' };
+const PT = { reed: 'Marcus Reed · healthy adult', whitfield: 'Eleanor Whitfield · frail elder', ortiz: 'Daniel Ortiz · obese, sleep apnea', carter: 'Ben Carter · full stomach, rapid sequence' };
 const COMP = { spasm: 'Laryngospasm', cantvent: 'Cannot ventilate', eso: 'Esophageal intubation' };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtT = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
