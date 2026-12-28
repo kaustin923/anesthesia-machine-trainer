@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="img/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="img/icon-180.png"><link rel="manifest" href="site.webmanifest"><meta name="theme-color" content="#0b1014">
+<title>Pump Lab · OR Sim</title>
+<meta name="description" content="Stand at an IV infusion pump. Check the order, prime and load the line, program the rate, answer the alarms, and get graded. For nursing students and new nurses.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="pumplab.css">
+</head>
+<body>
+
+<!-- ============================ ward board: pick a bed ============================ -->
+<section id="start">
+  <header class="wardbar">
+    <a class="home" href="index.html" aria-label="Back to OR Sim"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 1 2 8l6 7"/></svg>OR Sim</a>
+    <h1>Pump Lab</h1>
+    <div class="modesw" role="group" aria-label="How to play">
+      <button type="button" data-mode="guided" aria-pressed="true">Guided</button>
+      <button type="button" data-mode="exam" aria-pressed="false">Test</button>
+    </div>
+  </header>
+  <p class="wardsub" id="modeLine">Follow the glow.</p>
+  <ol id="beds" class="board"></ol>
+  <div id="acct"></div>
+  <p class="fine">Training aid only. Not clinically reviewed. Not for patient care.</p>
+</section>
+
+<!-- ============================ bedside ============================ -->
+<section id="bed" hidden>
+  <div id="top">
+    <header id="bar">
+      <button type="button" id="quit" class="ib" aria-label="All scenarios"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 1 2 8l6 7"/></svg></button>
+      <div id="caseName"></div>
+      <div id="clock" role="timer" aria-label="Time left"><b>00:00</b><small>left</small></div>
+      <div id="speed" role="group" aria-label="Clock speed">
+        <button type="button" data-s="1" aria-pressed="true">1x</button><button type="button" data-s="10" aria-pressed="false">10x</button><button type="button" data-s="100" aria-pressed="false" data-w="speed">100x</button>
+      </div>
+      <button type="button" id="sound" class="ib" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 22 18" aria-hidden="true"><path d="M2 6.5h3.5L10 3v12l-4.5-3.5H2z"/><path class="on" d="M13.5 6a4 4 0 0 1 0 6M16 3.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="m14 6 5 6m0-6-5 6"/></svg></button>
+    </header>
+    <div id="guide" role="status" aria-live="polite"><i aria-hidden="true"></i><span id="guideText"></span></div>
+  </div>
+
+  <main id="stage">
+    <!-- the order, as written for this exercise -->
+    <button type="button" id="order" class="paper" data-w="act:order" aria-label="Read the order"></button>
+
+    <div id="rig">
+      <!-- IV pole: primary on the left, piggyback on the right -->
+      <div id="pole" aria-label="IV pole">
+        <div class="hookbar" aria-hidden="true"><i></i><i></i></div>
+        <div class="col pri" id="colPri">
+          <svg class="gfx" width="64" height="168" viewBox="0 0 64 168" aria-hidden="true">
+            <defs><clipPath id="clipBag1"><path d="M12 12h40a4 4 0 0 1 4 4v38c0 6-10 8-18 10h-12c-8-2-18-4-18-10V16a4 4 0 0 1 4-4z"/></clipPath><clipPath id="clipCh1"><rect x="23" y="76" width="18" height="30" rx="5"/></clipPath></defs>
+            <g class="bagg">
+              <path class="hang" d="M32 0v9"/><circle class="eye" cx="32" cy="11" r="2.6"/>
+              <path class="bagskin" d="M12 12h40a4 4 0 0 1 4 4v38c0 6-10 8-18 10h-12c-8-2-18-4-18-10V16a4 4 0 0 1 4-4z"/>
+              <g clip-path="url(#clipBag1)"><rect class="fluid" id="lvl1" x="6" y="20" width="52" height="46"/></g>
+              <rect class="baglbl" x="18" y="24" width="28" height="20" rx="1.5"/><path class="bagtxt" d="M21 29h22M21 33h17M21 37h20"/>
+              <path class="bagedge" d="M12 12h40a4 4 0 0 1 4 4v38c0 6-10 8-18 10h-12c-8-2-18-4-18-10V16a4 4 0 0 1 4-4z"/>
+              <rect class="port" x="29" y="63" width="6" height="7"/>
+            </g>
+            <g class="setg">
+              <path class="spike" d="M30 66h4l1 10h-6z"/>
+              <rect class="chglass" x="23" y="76" width="18" height="30" rx="5"/>
+              <g clip-path="url(#clipCh1)"><rect class="fluid" id="ch1" x="23" y="92" width="18" height="16"/></g>
+              <circle class="drop" id="drop1" cx="32" cy="80" r="2.3"/><rect class="stream" id="stream1" x="31" y="78" width="2" height="26"/>
+              <rect class="chedge" x="23" y="76" width="18" height="30" rx="5"/>
+              <path class="tube" d="M32 106v62"/>
+              <g class="rc"><rect class="rcbody" x="22" y="124" width="20" height="28" rx="3"/><path class="rcslot" d="M27 128l10 20"/><circle class="rcwheel" cx="30" cy="131" r="5.5"/><circle class="rchub" cx="30" cy="131" r="1.6"/></g>
+            </g>
+          </svg>
+          <button type="button" class="hit bagbtn" data-w="spot:bag" aria-label="Primary bag"><em>Bag</em></button>
+          <button type="button" class="tagp" data-w="act:label" id="tag1" aria-label="Check the primary bag label"></button>
+          <button type="button" class="pill" data-w="spot:chamber" id="pillCh"><span>Drip chamber</span><b></b></button>
+          <button type="button" class="pill" data-w="act:roller" id="pillRc"><span>Roller clamp</span><b></b></button>
+        </div>
+        <div class="col sec" id="colSec">
+          <svg class="gfx" width="64" height="168" viewBox="0 0 64 168" aria-hidden="true">
+            <defs><clipPath id="clipBag2"><path d="M18 12h28a4 4 0 0 1 4 4v28c0 5-7 7-13 8h-10c-6-1-13-3-13-8V16a4 4 0 0 1 4-4z"/></clipPath><clipPath id="clipCh2"><rect x="23" y="76" width="18" height="30" rx="5"/></clipPath></defs>
+            <g class="bagg">
+              <path class="hang" d="M32 0v9"/><circle class="eye" cx="32" cy="11" r="2.6"/>
+              <path class="bagskin" d="M18 12h28a4 4 0 0 1 4 4v28c0 5-7 7-13 8h-10c-6-1-13-3-13-8V16a4 4 0 0 1 4-4z"/>
+              <g clip-path="url(#clipBag2)"><rect class="fluid" id="lvl2" x="12" y="18" width="40" height="36"/></g>
+              <rect class="baglbl" x="22" y="22" width="20" height="15" rx="1.5"/><path class="bagtxt" d="M24.500 26h15M24.500 30h11M24.500 34h13"/>
+              <path class="bagedge" d="M18 12h28a4 4 0 0 1 4 4v28c0 5-7 7-13 8h-10c-6-1-13-3-13-8V16a4 4 0 0 1 4-4z"/>
+              <rect class="port" x="29" y="51" width="6" height="8"/>
+            </g>
+            <g class="setg">
+              <path class="tube" d="M32 58v18"/>
+              <rect class="chglass" x="23" y="76" width="18" height="30" rx="5"/>
+              <g clip-path="url(#clipCh2)"><rect class="fluid" id="ch2" x="23" y="92" width="18" height="16"/></g>
+              <circle class="drop" id="drop2" cx="32" cy="80" r="2.3"/><rect class="stream" id="stream2" x="31" y="78" width="2" height="26"/>
+              <rect class="chedge" x="23" y="76" width="18" height="30" rx="5"/>
+              <path class="tube" d="M32 106v62"/>
+              <g class="rc"><rect class="rcbody" x="22" y="124" width="20" height="28" rx="3"/><path class="rcslot" d="M27 128l10 20"/><circle class="rcwheel" cx="30" cy="131" r="5.5"/><circle class="rchub" cx="30" cy="131" r="1.6"/></g>
+            </g>
+          </svg>
+          <button type="button" class="hit bagbtn" data-w="act:hang2" aria-label="Hang the piggyback"><em>Hang</em></button>
+          <button type="button" class="tagp" data-w="act:label2" id="tag2" aria-label="Check the piggyback label"></button>
+          <button type="button" class="pill" data-w="act:drip2" id="pillCh2" aria-label="Piggyback chamber"><span>Chamber</span><b></b></button>
+          <button type="button" class="pill" data-w="act:clamp2" id="pillRc2" aria-label="Piggyback clamp"><span>Clamp</span><b></b></button>
+        </div>
+        <div class="tail" aria-hidden="true"><i class="t"></i><i class="yport"></i></div>
+        <div class="yline" id="yline" aria-hidden="true"></div>
+      </div>
+
+      <!-- wide screens only: where the pump sits on the line; the pump itself is drawn large beside it -->
+      <div id="pnode" aria-hidden="true"><i class="t"></i><span>PUMP</span><em>the pump, shown large</em></div>
+
+      <!-- the pump -->
+      <div id="pump" class="bezel" aria-label="Infusion pump">
+        <div id="lamp" aria-hidden="true"></div>
+        <div id="door">
+          <div class="stub" aria-hidden="true"><i class="t"></i></div>
+          <button type="button" class="dk latch" data-w="act:door" id="latch"><i class="led"></i><span>Door</span><b></b></button>
+          <div class="channel" aria-hidden="true">
+            <i class="t"></i>
+            <div class="sens up"><i></i>UP</div>
+            <div class="fingers"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="sens airs" id="airSens"><i></i>AIR</div>
+            <div class="sens dn"><i></i>DOWN</div>
+            <div class="glass"><span></span></div>
+          </div>
+          <button type="button" class="dk loadk" data-w="act:load" id="loadk"><span>Tubing</span><b></b></button>
+          <div class="stub" aria-hidden="true"><i class="t"></i></div>
+        </div>
+        <div class="face">
+          <div class="screen" id="scr">
+            <div id="sbar"><span id="sAlarm"></span><span id="sSil" hidden></span><span id="sLock" hidden>LOCK</span><span id="sChan"></span></div>
+            <div id="sDrug"><b></b><span></span><em></em></div>
+            <div class="smain">
+              <button type="button" class="sf" data-w="fld:rate" id="fRate" aria-label="Rate"><span>RATE</span><b></b><small>mL/hr</small></button>
+              <button type="button" class="sf" data-w="fld:vtbi" id="fVtbi" aria-label="Volume to be infused"><span>VTBI</span><b></b><small>mL</small></button>
+            </div>
+            <div class="sinfo">
+              <div><span>INFUSED</span><b id="vInf"></b><small>mL</small></div>
+              <div><span>TIME LEFT</span><b id="vLeft"></b><small>h:mm</small></div>
+              <div id="vOther"><span></span><b></b><small></small></div>
+            </div>
+            <div class="sdose" id="sDose">
+              <button type="button" class="df" data-w="fld:w" aria-label="Weight"><span>WEIGHT</span><b></b><small>kg</small></button>
+              <button type="button" class="df" data-w="fld:amt" aria-label="Drug in the bag"><span>DRUG</span><b></b><small></small></button>
+              <button type="button" class="df" data-w="fld:vol" aria-label="Bag volume"><span>IN</span><b></b><small>mL</small></button>
+              <button type="button" class="df" data-w="fld:dose" aria-label="Dose"><span>DOSE</span><b></b><small></small></button>
+            </div>
+            <div id="sPrompt" role="status" aria-live="polite"></div>
+          </div>
+          <div class="keys" aria-label="Pump keys">
+            <button type="button" class="hk ch" data-w="key:pri"><i class="led"></i><span class="lg">Primary</span><span class="sm">Prim</span></button>
+            <button type="button" class="hk ch" data-w="key:sec"><i class="led"></i><span class="lg">Secondary</span><span class="sm">Sec</span></button>
+            <button type="button" class="nk" data-w="key:d7">7</button><button type="button" class="nk" data-w="key:d8">8</button><button type="button" class="nk" data-w="key:d9">9</button>
+            <button type="button" class="hk" data-w="key:rate"><i class="led"></i>Rate</button>
+            <button type="button" class="hk" data-w="key:vtbi"><i class="led"></i>VTBI</button>
+            <button type="button" class="nk" data-w="key:d4">4</button><button type="button" class="nk" data-w="key:d5">5</button><button type="button" class="nk" data-w="key:d6">6</button>
+            <button type="button" class="hk" data-w="key:dose"><i class="led"></i>Dose</button>
+            <button type="button" class="hk" data-w="key:lock"><i class="led"></i>Lock</button>
+            <button type="button" class="nk" data-w="key:d1">1</button><button type="button" class="nk" data-w="key:d2">2</button><button type="button" class="nk" data-w="key:d3">3</button>
+            <button type="button" class="hk sil" data-w="key:silence"><i class="led"></i>Silence</button>
+            <button type="button" class="hk stop" data-w="key:pause"><i class="led"></i>Pause<br>Stop</button>
+            <button type="button" class="nk" data-w="key:dot" aria-label="Decimal point">.</button><button type="button" class="nk" data-w="key:d0">0</button><button type="button" class="nk clr" data-w="key:clear">Clear</button>
+            <button type="button" class="hk pwr" data-w="key:power" aria-label="Power"><i class="led"></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M7 6.500a8 8 0 1 0 10 0"/></svg></button>
+            <button type="button" class="hk go" data-w="key:start"><i class="led"></i>Start</button>
+            <button type="button" class="nk ent" data-w="key:enter">Enter</button>
+          </div>
+        </div>
+        <div class="plate" aria-hidden="true"><b>IP-1</b> training infusion pump</div>
+      </div>
+
+      <!-- from the pump to the patient -->
+      <div id="ptline" aria-label="Line to the patient">
+        <div class="down" aria-hidden="true"><i class="t"></i></div>
+        <div class="runrow">
+          <i class="t run" aria-hidden="true"></i>
+          <button type="button" class="pill ln" data-w="spot:tube" id="pillLine"><i class="portg" aria-hidden="true"></i><span>Line and port</span><b></b></button>
+          <button type="button" class="pill ln" data-w="act:slide" id="pillSl"><i class="slg" aria-hidden="true"></i><span>Patient clamp</span><b></b></button>
+        </div>
+        <div class="arm" id="arm">
+          <i class="t drop2" aria-hidden="true"></i>
+          <div class="skin" aria-hidden="true"><i class="hand"></i><i class="swell"></i><i class="dress"></i></div>
+          <button type="button" class="band" data-w="act:band" id="band" aria-label="Check the wristband"></button>
+          <button type="button" class="pill sitep" data-w="spot:site" id="pillSite"><span>IV site</span><b></b></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="side">
+      <div id="tiles">
+        <button type="button" class="tile" data-w="act:verify"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.2"/><path d="M2 20c0-3.500 2.700-6 6-6s6 2.500 6 6"/><path d="m15 9 2.500 2.500L22 7"/></svg>Second nurse</button>
+        <button type="button" class="tile" data-w="spot:call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.500 1.500a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg>Call</button>
+        <button type="button" class="tile fin" data-w="act:finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 1h12l-2.500 4L17 13H5"/></svg>Finish</button>
+      </div>
+      <ol id="notes" aria-label="What you found"></ol>
+    </div>
+  </main>
+  <p class="fine">Training aid only. Not clinically reviewed. Not for patient care.</p>
+  <div id="finding" role="status" aria-live="polite"><p></p></div>
+</section>
+
+<div id="sheet" hidden role="dialog" aria-modal="false" aria-labelledby="shTitle" tabindex="-1"></div>
+<div id="alarmLive" class="sr" role="status" aria-live="assertive"></div>
+<div id="debrief" hidden role="dialog" aria-modal="true" aria-labelledby="dbTitle"><div id="debriefCard"></div></div>
+<div id="autoOut" hidden></div>
+
+<script type="module" src="pumplab.js"></script>
+</body>
+</html>

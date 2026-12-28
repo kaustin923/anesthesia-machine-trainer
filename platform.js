@@ -59,7 +59,7 @@ async function syncAttempts() {
   } catch (e) { /* stays on the device and is retried at the next sign-in */ }
 }
 export async function saveAttempt(a) {
-  const rec = { client_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), owner: user ? user.id : null, synced: false, patient: a.patient, mode: a.mode, comp: a.comp || null, fault: !!a.fault, machine: a.machine || null, pct: Math.max(0, Math.min(100, Math.round(a.pct))), letter: a.letter, passed: !!a.passed, case_seconds: Math.round(a.case_seconds || 0), min_spo2: Math.max(0, Math.min(100, Math.round(a.min_spo2 || 0))), items: cleanItems(a.items), created_at: new Date().toISOString() };
+  const rec = { client_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), owner: user ? user.id : null, synced: false, patient: a.patient, mode: a.mode, comp: a.comp || null, fault: !!a.fault, machine: a.machine || null, pct: Math.max(0, Math.min(100, Math.round(a.pct))), letter: a.letter, passed: !!a.passed, case_seconds: Math.round(a.case_seconds || 0), min_spo2: a.min_spo2 == null ? null : Math.max(0, Math.min(100, Math.round(a.min_spo2 || 0))), items: cleanItems(a.items), created_at: new Date().toISOString() };
   const all = store.get('orsim-attempts', []); all.push(rec); store.set('orsim-attempts', all.slice(-300));
   if (ready) await ready;
   if (sb && user) { await syncAttempts(); return isSynced(rec.client_id) ? { where: 'account', id: rec.client_id } : { where: 'device', id: rec.client_id, failed: true }; }
