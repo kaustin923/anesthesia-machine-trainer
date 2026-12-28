@@ -215,3 +215,4 @@ button.mini { display: inline-block; margin: 4px 0 0 2px; padding: 4px 10px; fon
 #start:has(.boot) #go, #start:has(.boot) #demoBtn, #start:has(.boot) #startTour, #start:has(.boot) #drillPick { opacity: .45; pointer-events: none; }
 
 .printonly { display: none; }
+#start .seg button { min-height: 40px; } #start details.opts summary { padding: 10px 0; } #start .row a { display: inline-block; padding: 10px 2px; }
