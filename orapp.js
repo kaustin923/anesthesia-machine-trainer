@@ -255,7 +255,7 @@ function renderPanel() {
     const flag = /^No known/.test(d.allergies) ? '' : ' class="flag"';
     body.appendChild(el('dl', 'kv', `<dt>Name</dt><dd>${d.name}</dd><dt>Born</dt><dd>${d.dob} (${d.age})</dd><dt>Sex</dt><dd>${d.sex === 'M' ? 'Male' : 'Female'}</dd><dt>Weight</dt><dd><b>${d.wt} kg</b></dd><dt>Height</dt><dd>${d.ht} cm (${Math.floor(d.ht / 2.54 / 12)}'${Math.round(d.ht / 2.54 % 12)}")</dd><dt>Procedure</dt><dd>${d.proc}</dd><dt>ASA class</dt><dd>${d.asa}</dd><dt>Allergies</dt><dd${flag}>${d.allergies}</dd><dt>Fasting</dt><dd>${d.npo}</dd><dt>History</dt><dd>${d.hx.join('<br>')}</dd><dt>Medications</dt><dd>${d.meds}</dd><dt>Airway</dt><dd>${d.airway}</dd><dt>Labs</dt><dd>${d.labs}</dd><dt>Baseline</dt><dd>BP ${Math.round(d.map + 30)}/${Math.round(d.map - 15)}, HR ${d.hr}, SpO2 97% on room air</dd>`));
     body.appendChild(el('h3', '', 'Work it out'));
-    const c = el('div', 'calc', `Ideal body weight <input id="ibwIn" inputmode="decimal" placeholder="kg" value="${S.ibwGuess || ''}"> kg <button id="ibwGo">Check</button><span id="ibwOut"></span>`); body.appendChild(c);
+    const c = el('div', 'calc', `Ideal body weight <input id="ibwIn" inputmode="decimal" value="${S.ibwGuess || ''}"> kg <button id="ibwGo">Check</button><span id="ibwOut"></span>`); body.appendChild(c);
     c.querySelector('#ibwGo').onclick = () => { const v = parseFloat(c.querySelector('#ibwIn').value); if (!(v > 0)) return; S.ibwGuess = v; const ok = Math.abs(v - pt.ibw) <= 2; c.querySelector('#ibwOut').textContent = S.mode === 'exam' ? 'Noted.' : ok ? `Correct (${r1(pt.ibw)} kg).` : 'Not quite. Check the formula below.'; };
     if (S.mode !== 'exam') body.appendChild(el('div', 'note', `${d.sex === 'M' ? '50' : '45.5'} kg + 2.3 kg for every inch over 5 feet. Tidal volume is 6–8 mL per kg of <b>ideal</b> weight.` + (pt.obese ? ' In obesity, dose induction drugs to lean or ideal weight; succinylcholine to actual weight.' : '') + (elderly(d) ? ' Older patients need smaller doses and drop their pressure more.' : '')));
   }
@@ -473,6 +473,7 @@ function scopeUI(now) {
   $('passBtn').onclick = () => act('pass'); $('stopBtn').onclick = () => act('stopScope'); }
 
 // ---------------------------------------------------------------- sound
+const buzz = p => { try { if (navigator.vibrate && sfx.on && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(p); } catch (e) { /* no haptics here */ } };
 const sfx = (() => {
   let ctx = null, on = true, noiseBuf = null, suck = null; try { on = localStorage.getItem('orsim-sound') !== 'off'; } catch (e) { /* storage unavailable */ }
   const ac = () => { if (!on) return null; if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (ctx.state === 'suspended') ctx.resume(); return ctx; };
@@ -482,8 +483,8 @@ const sfx = (() => {
   const hiss = (f, q, peak, a, hold, r, when = 0) => { const c = ac(); if (!c) return; const n = noise(c), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; n.connect(bp); bp.connect(env(c, peak, a, hold, r, c.currentTime + when)); n.start(c.currentTime + when); n.stop(c.currentTime + when + a + hold + r + 0.05); };
   return {
     get on() { return on; }, toggle() { on = !on; try { localStorage.setItem('orsim-sound', on ? 'on' : 'off'); } catch (e) { /* storage unavailable */ } if (!on && suck) this.suction(false); return on; }, wake: ac,
-    beep(f) { tone(f, 0.07, 0.045); }, click() { hiss(2600, 1.2, 0.25, 0.002, 0.01, 0.05); tone(1400, 0.03, 0.04, 'square'); }, pick() { hiss(900, 0.8, 0.06, 0.01, 0.02, 0.09); }, snap() { hiss(1800, 1.5, 0.12, 0.002, 0.01, 0.06); },
-    ok() { tone(660, 0.12, 0.05); tone(990, 0.18, 0.045, 'sine', 0.09); }, bad() { tone(196, 0.25, 0.06, 'triangle'); },
+    beep(f) { tone(f, 0.07, 0.045); }, click() { buzz(10); hiss(2600, 1.2, 0.25, 0.002, 0.01, 0.05); tone(1400, 0.03, 0.04, 'square'); }, pick() { buzz(8); hiss(900, 0.8, 0.06, 0.01, 0.02, 0.09); }, snap() { buzz(14); hiss(1800, 1.5, 0.12, 0.002, 0.01, 0.06); },
+    ok() { buzz(18); tone(660, 0.12, 0.05); tone(990, 0.18, 0.045, 'sine', 0.09); }, bad() { buzz([30, 50, 30]); tone(196, 0.25, 0.06, 'triangle'); },
     air() { hiss(1200, 0.7, 0.07, 0.05, 0.5, 0.25); }, slide() { hiss(500, 0.6, 0.06, 0.05, 0.35, 0.3); }, push() { hiss(700, 0.9, 0.04, 0.03, 0.2, 0.2); }, bag() { hiss(320, 0.5, 0.05, 0.15, 0.5, 0.5); },
     breath() { hiss(420, 0.9, 0.16, 0.35, 0.35, 0.3); hiss(300, 0.9, 0.09, 0.3, 0.3, 0.5, 1.25); },
     gurgle() { for (let i = 0; i < 7; i++) hiss(140 + Math.random() * 160, 6, 0.3, 0.02, 0.03, 0.09, 0.12 * i + Math.random() * 0.05); },
@@ -677,13 +678,13 @@ function finish() {
   $('debriefCard').innerHTML = `<div class="grade ${r.pass ? 'pass' : 'fail'}"><div class="g">${r.letter}</div><div><h2>${r.pass ? 'Pass' : 'Not yet'} · ${r.pct}%</h2><p>${S.def.name}, ${S.def.proc.toLowerCase()}${S.drill ? ' · drill: ' + S.drill.name.toLowerCase() : S.mode === 'demo' ? ' · demonstration run' : S.mode === 'exam' ? ' · exam mode' : ' · guided mode'}</p><p>${r.crits.length ? 'Critical steps missed: ' + r.crits.map(c => c.label.toLowerCase()).join('; ') + '.' : r.pass ? 'No critical steps missed.' : 'No critical steps missed, but 80% is the pass mark.'}</p></div></div>
   <div class="stats">${stat(Math.round(S.minSpo2) + '%', 'lowest SpO2')}${stat(Math.round(pt.minMap), 'lowest mean pressure')}${stat(e.intub != null && e.d_propofol != null ? fmtT(e.intub - e.d_propofol) : '--', 'propofol to tube')}${stat(fmtT(sim.t), 'case time')}</div>
   ${S.comp && S.comp.t0 != null ? `<h3>The complication: ${COMPS[S.comp.id].name.toLowerCase()}</h3><p>${COMPS[S.comp.id].what} ${COMPS[S.comp.id].teach}</p>` : ''}
-  ${lost.length ? '<h3>What to do differently</h3><ol class="improve">' + lost.slice(0, 6).map(i => `<li class="${i.crit ? 'crit' : ''}"><b>${i.label}.</b> ${i.note}</li>`).join('') + '</ol>' : '<h3>Clean run</h3><p>Nothing to fix. Try exam mode, a harder patient, a complication or a machine fault.</p>'}
+  ${lost.length ? '<h3>What to do differently</h3><ol class="improve">' + lost.slice(0, 6).map(i => { const d = !S.drill && S.mode !== 'demo' && (DRILLS.find(x => !x.comp && x.keep.test(i.label)) || DRILLS.find(x => x.comp && S.comp && x.comp === S.comp.id && x.keep.test(i.label))); return `<li class="${i.crit ? 'crit' : ''}"><b>${i.label}.</b> ${i.note}${d ? ` <button class="mini" data-drill="${d.id}">Practice ${d.name.toLowerCase()}</button>` : ''}</li>`; }).join('') + '</ol>' : '<h3>Clean run</h3><p>Nothing to fix. Try exam mode, a harder patient, a complication or a machine fault.</p>'}
   <h3>Score sheet</h3><table class="sc">${r.items.map(i => `<tr class="${i.got >= i.pts && i.pts > 0 ? 'ok' : i.got > 0 ? 'part' : 'miss'}"><td>${i.got >= i.pts && i.pts > 0 ? '✓' : i.got > 0 ? '◐' : '✗'}</td><td>${i.label}${i.note ? '<small>' + i.note + '</small>' : ''}</td><td>${r1(i.got)} / ${i.pts}</td></tr>`).join('')}</table>
   <h3>Timeline</h3><div class="tl">${S.log.map(l => `<div class="${l.cls || ''}">${fmtT(l.t)} · ${l.text}</div>`).join('')}</div>
   <div id="savedNote" class="saved"></div>
   <div class="row"><button class="primary big" id="again">Run it again</button><button id="change">Change patient or mode</button><span class="grow"></span><button id="fbBtn2" class="quiet">Send feedback</button></div>
   <p class="fine">Scoring follows a standard adult induction sequence and common teaching dose ranges. It has not been reviewed by a practising anesthesia provider. Your program's rubric and your preceptor come first.</p>`;
-  $('debrief').hidden = false; $('again').onclick = () => S.drill ? startDrill(S.drill.id) : newCase(S.def, S.mode === 'demo' ? 'guided' : S.mode, S.opts); $('change').onclick = showStart;
+  $('debriefCard').querySelectorAll('[data-drill]').forEach(b => { b.onclick = () => startDrill(b.dataset.drill); }); $('debrief').hidden = false; $('again').onclick = () => S.drill ? startDrill(S.drill.id) : newCase(S.def, S.mode === 'demo' ? 'guided' : S.mode, S.opts); $('change').onclick = showStart;
   $('fbBtn2').onclick = () => PF.openFeedback({ patient: S.def.id, mode: S.mode, comp: S.comp ? S.comp.id : null, pct: r.pct });
   PF.track(S.drill ? 'drill_finish' : 'case_finish', { drill: S.drill ? S.drill.id : null, patient: S.def.id, mode: S.mode, comp: S.comp ? S.comp.id : null, pct: r.pct, pass: r.pass, sec: Math.round(sim.t) });
   if (graded) {
@@ -855,7 +856,7 @@ function frame(ts) {
     if (ts - uiT > 100 && S && !S.over) {
       uiT = ts; hud.draw(); $('clock').textContent = fmtT(sim.t);
       const h = S.mode === 'guided' ? hint() : null, hk = h ? h.t + '|' + h.st + '|' + S.station : ''; ui.hint = h;
-      if (hk !== ui.hintKey) { ui.hintKey = hk; $('why').hidden = true; const hb = $('hint'); { const ph = $('phint'); ph.hidden = !h; ph.textContent = h ? h.t : ''; } hb.innerHTML = ''; if (h) { hb.appendChild(el('span', '', h.t)); if (h.st && h.st !== S.station) hb.appendChild(el('span', 'go', STN[h.st].replace(/^Anesthesia /, '').replace(/^(.)/, c => c.toUpperCase()) + ' ›')); else if (h.why) hb.appendChild(el('span', 'q', '?')); } }
+      if (hk !== ui.hintKey) { ui.hintKey = hk; $('why').hidden = true; const hb = $('hint'); { const ph = $('phint'); ph.hidden = !h; ph.textContent = h ? (h.st && h.st !== S.station ? 'Next: ' + h.t.replace(/^Machine: /, '').replace(/^(.)/, c => c.toLowerCase()) : h.t) : ''; } hb.innerHTML = ''; if (h) { hb.appendChild(el('span', '', h.t)); if (h.st && h.st !== S.station) hb.appendChild(el('span', 'go', STN[h.st].replace(/^Anesthesia /, '').replace(/^(.)/, c => c.toUpperCase()) + ' ›')); else if (h.why) hb.appendChild(el('span', 'q', '?')); } }
       { const t = h && h.st === 'machine' ? h.t : '', tvk = sim.tv * 1000 / S.pt.ibw; window.__or.wantVal = !t ? null : /xygen (up to )?10/.test(t) && sim.o2Flow < 8 ? 10 : /APL/.test(t) ? 20 : /Sevoflurane/.test(t) ? 2 : /Fresh gas/.test(t) ? 1 : null; window.__or.want = !t ? null : /xygen 10/.test(t) && sim.apl >= 10 ? 'o2Flow' : /APL/.test(t) ? 'apl' : /Bag → Vent/.test(t) ? 'mode' : /Sevoflurane/.test(t) ? 'vapDial' : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? 'tv' : 'peep') : /Raise the rate/.test(t) ? 'rr' : /xygen|Fresh gas/.test(t) ? 'o2Flow' : null; }
       $('mhint').textContent = h && h.st === 'machine' ? h.t.replace(/^Machine: /, '').replace(/^(.)/, c => c.toUpperCase()) : h ? 'Nothing to change here.' : '';
       document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('cur', S.station === b.dataset.st)); $('n-o2').parentNode.classList.toggle('look', !!h && h.spot === 'o2'); $('n-tof').parentNode.classList.toggle('look', !!h && h.spot === 'tof' && !!S.tofSeen);
@@ -881,7 +882,7 @@ function frame(ts) {
       st = { breath: clamp(sim.pt.V / 0.6, 0, 1.3), probe: m.probe, ecg: m.ecg, cuff: m.cuff, nerve: S.nerve, mask: S.maskOn && !L, ett: ui.tubeK > 0 && !S.lma, tubeK: ui.tubeK, lma: S.lma, opa: S.opa && !S.intubated && !S.lma, mouthOpen: !!L || S.mouthT > 0, secured: !!S.secured && !!S.intubated, cuffUp: S.cuff, steth: S.steth ? S.steth.spot : null,
         circuit: !!(S.maskOn || S.lma || (S.intubated && !L)), eyesOpen: pt.conscious, taped: has('tape'), bag: clamp(sim.res / 3, 0.1, 1) * (sim.squeeze ? 0.6 : 1), bellows: sim.mode === 'vent' ? clamp(sim.res / 1.5, 0, 1) : 1, absorbent: sim.f.absorbent, draped: has('incision'), drawScreens }; }
     room.update(dtReal, st);
-    const free = !S || !S.station || atM; for (const id in labels) { const p = room.project(id), l = labels[id]; l.style.display = p.visible && free && !atM && !(S && S.laryng) ? '' : 'none'; l.style.left = p.x + 'px'; l.style.top = p.y + 'px'; }
+    const free = !S || !S.station || atM; for (const id in labels) { const p = room.project(id), l = labels[id]; l.style.display = p.visible && free && !atM && !(S && S.laryng) ? '' : 'none'; { const w = l.offsetWidth / 2 + 5; l.style.left = clamp(p.x, w, innerWidth - w) + 'px'; } l.style.top = p.y + 'px'; }
     placeSpots();
   }
   requestAnimationFrame(frame);

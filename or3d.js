@@ -100,7 +100,7 @@ export function createRoom(canvas, hooks = {}) {
     head: { wide: [v3(-1.52, 1.62, -0.3), v3(-0.9, 1.1, 0.0)], tall: [v3(-1.62, 1.78, -0.26), v3(-0.9, 1.09, 0.0)] },
     airway: { wide: [v3(-1.22, 1.72, -0.5), v3(-1.28, 0.93, -1.5)], tall: [v3(-1.2, 1.95, -0.55), v3(-1.28, 0.92, -1.47)] },
     drugs: { wide: [stations.drugs.cam, stations.drugs.target], tall: [v3(-1.42, 2.05, 0.2), v3(-2.3, 0.93, -0.88)] },
-    chart: { wide: [stations.chart.cam, stations.chart.target] }, machine: { wide: [stations.machine.cam, stations.machine.target] },
+    chart: { wide: [stations.chart.cam, stations.chart.target], tall: [v3(-0.75, 1.72, 0.38), v3(-2.78, 1.36, 0)] }, machine: { wide: [stations.machine.cam, stations.machine.target] },
   };
   const tall = () => camera.aspect < 0.8, viewOf = id => { const v = views[id] || views.home, a = (tall() && v.tall) || v.wide; return { cam: a[0], target: a[1] }; };
   { const h = viewOf('home'); camera.position.copy(h.cam); controls.target.copy(h.target); }

@@ -199,3 +199,4 @@ body .glow { border-color: var(--warn); box-shadow: 0 0 0 2px var(--warn), 0 0 1
 @media (prefers-reduced-motion: reduce) { body .glow { animation: none; } }
 #phint { background: var(--warn); color: #1b1400; font-weight: 600; font-size: 15px; line-height: 1.25; border-radius: 9px; padding: 7px 11px; margin: 0 0 8px; }
 @media (min-width: 761px) { #phint { display: none; } }
+button.mini { display: inline-block; margin: 4px 0 0 2px; padding: 4px 10px; font-size: 13.5px; border-radius: 999px; background: #1d3447; border: 1px solid #3d6a8f; color: #cfe6ff; }
