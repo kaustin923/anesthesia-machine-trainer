@@ -6,6 +6,8 @@ const { Patient, DRUGS } = window.PatientModel;
 const { FAULTS, ACTIONS } = window.Content;
 const $ = id => document.getElementById(id);
 // While the start window is open, the controls behind it are out of the tab order and unclickable.
+// Best marks are kept per signed-in user, so one student's marks do not show for the next on a shared computer.
+const bk = k => { let u = null; try { u = PF.currentUser(); } catch (e) { /* platform not ready */ } return k + (u && u.id ? '@' + String(u.id).slice(0, 8) : ''); };
 const behindStart = on => { for (const id of ['top', 'dock', 'hud']) { const el = document.getElementById(id); if (el) el.inert = !!on; } };
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -812,7 +814,7 @@ function score() {
 }
 function finish() {
   if (!S || S.over) return; S.over = true; const graded = S.mode !== 'demo' && !S.fromScript && !S.drill; $('lscope').hidden = true; document.body.classList.remove('scoping'); closeMore(); S.hold = null; S.laryng = null; S.steth = null; $('tray').innerHTML = ''; sfx.suction(false); S.busy = null; $('busy').hidden = true; sim.squeeze = false; S.autoBag = false; closePanel(); closeMachine(); $('caption').hidden = true;
-  const r = score(), e = S.ev, pt = S.pt, key = S.drill ? 'orsim-drill-' + S.drill.id : 'orsim-best-' + S.def.id; if (S.mode !== 'demo') { try { const b = +localStorage.getItem(key) || 0; if (r.pct > b) localStorage.setItem(key, r.pct); } catch (x) { /* storage unavailable */ } }
+  const r = score(), e = S.ev, pt = S.pt, key = bk(S.drill ? 'orsim-drill-' + S.drill.id : 'orsim-best-' + S.def.id); if (S.mode !== 'demo') { try { const b = +localStorage.getItem(key) || 0; if (r.pct > b) localStorage.setItem(key, r.pct); } catch (x) { /* storage unavailable */ } }
   const lost = r.items.filter(i => i.got < i.pts || i.got < 0).sort((a, b) => (b.crit - a.crit) || ((b.pts - b.got) - (a.pts - a.got)));
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   $('debriefCard').innerHTML = `<p class="printonly">OR Sim debrief · ${new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} · Name: ______________________</p><div class="grade ${r.pass ? 'pass' : 'fail'}"><div class="g">${r.letter}</div><div><h2>${r.pass ? 'Pass' : 'Not yet'} · ${r.pct}%</h2><p>${S.def.name}, ${S.def.proc.toLowerCase()}${S.drill ? ' · drill: ' + S.drill.name.toLowerCase() : S.mode === 'demo' ? ' · demonstration run' : S.mode === 'exam' ? ' · test mode' : ' · guided mode'}</p><p>${r.crits.length ? 'Critical steps missed: ' + r.crits.map(c => c.label.toLowerCase()).join('; ') + '.' : r.pass ? 'No critical steps missed.' : 'No critical steps missed, but 80% is the pass mark.'}</p></div></div>
@@ -877,7 +879,7 @@ function startDrill(id) {
 // ---------------------------------------------------------------- start screen
 function showStart() {
   $('busy').hidden = true; sfx.suction(false); $('debrief').hidden = true; $('start').hidden = false; behindStart(true); $('menu').hidden = true; const w = $('ptPick'); w.innerHTML = '';
-  const best = k => { try { return +localStorage.getItem(k) || 0; } catch (x) { return 0; } };
+  const best = k => { try { return +localStorage.getItem(bk(k)) || 0; } catch (x) { return 0; } };
   PATIENTS.forEach(p => { const b0 = best('orsim-best-' + p.id), b = el('button', p === pick.pt ? 'on' : '', `<b>${p.name}</b><span>${p.age} ${p.sex}, ${p.wt} kg. ${p.blurb}${b0 ? ' Best: ' + b0 + '%.' : ''}</span>`); b.onclick = () => { pick.pt = p; showStart(); }; w.appendChild(b); });
   if (!room) { w.innerHTML = '<p class="boot fail">This browser cannot draw the 3D room (WebGL is off or not supported). Try a current Chrome, Safari or Edge.</p>'; document.body.classList.add('no3d'); }
   const dw = $('drillPick'); dw.innerHTML = ''; DRILLS.forEach(dr => { const b0 = best('orsim-drill-' + dr.id), b = el('button', '', `${b0 ? '<em>' + b0 + '%</em>' : ''}<b>${dr.name}</b><span>${dr.sub}</span>`); b.onclick = () => startDrill(dr.id); dw.appendChild(b); });

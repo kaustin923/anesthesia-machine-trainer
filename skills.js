@@ -57,7 +57,8 @@ const sfx = (() => {
 document.addEventListener('pointerdown', e => { if (e.isTrusted) touched = true; sfx.wake(); }, { passive: true });   // browsers only allow sound after a touch
 
 // ---------------------------------------------------------------- start screen
-const best = id => +store.get('orsim-skill-best-' + id, 0) || 0;
+const bk = k => { const u = PF.currentUser(); return k + (u && u.id ? '@' + String(u.id).slice(0, 8) : ''); };
+const best = id => +store.get(bk('orsim-skill-best-' + id), 0) || 0;
 function miniDose() { return `<span class="minilab"><i style="background:#f5e04a"></i><b>Propofol</b><strong>10 mg/mL</strong></span><span class="minipad">${'123456789'.split('').map(n => `<i>${n}</i>`).join('')}</span>`; }
 // The two operating room drills are pictured with small drawn cards instead of a live trace.
 function miniTimeout() { return ['LEFT', 'LEFT', 'RIGHT'].map((w, k) => `<span class="minidoc${k === 2 ? ' x' : ''}"><i></i><i></i><b>${w}</b></span>`).join(''); }
@@ -425,7 +426,7 @@ document.addEventListener('keydown', e => {
 function itemLabel(it) { return DRILL_TAG[it.kind] + ': ' + (it.kind === 'dose' ? it.title : it.name + (it.id === 'vtp' ? ', pulse' : it.id === 'vt' ? ', no pulse' : '')); }
 function finish() {
   S.done = true; const now = performance.now(), sec = D.roundSeconds(now - S.t0, S.away + (S.hidAt != null ? now - S.hidAt : 0)), pct = Math.round(S.pts / S.max * 100), letter = D.letterFor(pct), passed = pct >= D.PASS, drill = D.DRILLS.find(d => d.id === S.drill), real = !SCRIPTED;
-  const was = best(S.drill), record = pct > was; if (record && real) store.set('orsim-skill-best-' + S.drill, pct);
+  const was = best(S.drill), record = pct > was; if (record && real) store.set(bk('orsim-skill-best-' + S.drill), pct);
   const missed = S.items.filter(it => !it.full);
   const row = it => it.kind === 'dose'
     ? `<li><b>${esc(it.name)}</b><span>${it.asks.map(a => esc(D.askText(a))).join(' · ')}</span><small>You typed ${it.res.map((r, k) => `<i class="${r.ok ? 'y' : 'x'}">${esc(r.said)}</i>`).join(' ')}. ${esc(it.work[it.work.length - 1])}</small></li>`
