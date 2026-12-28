@@ -729,7 +729,7 @@ function prep(stage) {
   S.quiet = false; S.log = []; S.mouthT = -9; S.station = null; ui.twitch = null; $('bubble').hidden = true;
 }
 function startDrill(id) {
-  const dr = DRILLS.find(x => x.id === id); if (!dr) return; PF.track('drill_start', { drill: id, patient: pick.pt.id });
+  const dr = DRILLS.find(x => x.id === id); if (!dr || !room) return; PF.track('drill_start', { drill: id, patient: pick.pt.id });
   newCase(pick.pt, 'guided', { machine: $('machPick').value, fault: false, comp: dr.comp || 'none', drill: id }); S.drill = dr; prep(dr.to);
   say({ setup: 'Nothing is checked yet. Chart first, then the airway cart.', preop: 'Your equipment is ready. The patient is waiting.', induce: 'Monitors are on. Preoxygenate, then induce.', tube: 'Asleep, relaxed, 0 of 4 twitches. Your turn.', vent: 'The tube is in and confirmed. Set up the machine.', spasm: 'The patient has just gone to sleep. Start mask ventilation.', cantvent: 'The patient has just gone to sleep. Start mask ventilation.', eso: 'Asleep, relaxed, 0 of 4 twitches. Intubate.' }[id]);
   if (dr.comp === 'spasm' || dr.comp === 'cantvent') { sim.apl = 20; S.jaw = false; }
@@ -741,10 +741,11 @@ function showStart() {
   $('debrief').hidden = true; $('start').hidden = false; $('menu').hidden = true; const w = $('ptPick'); w.innerHTML = '';
   const best = k => { try { return +localStorage.getItem(k) || 0; } catch (x) { return 0; } };
   PATIENTS.forEach(p => { const b0 = best('orsim-best-' + p.id), b = el('button', p === pick.pt ? 'on' : '', `<b>${p.name}</b><span>${p.age} ${p.sex}, ${p.wt} kg. ${p.blurb}${b0 ? ' Best: ' + b0 + '%.' : ''}</span>`); b.onclick = () => { pick.pt = p; showStart(); }; w.appendChild(b); });
+  if (!room) { w.innerHTML = '<p class="boot fail">This browser cannot draw the 3D room (WebGL is off or not supported). Try a current Chrome, Safari or Edge.</p>'; document.body.classList.add('no3d'); }
   const dw = $('drillPick'); dw.innerHTML = ''; DRILLS.forEach(dr => { const b0 = best('orsim-drill-' + dr.id), b = el('button', '', `${b0 ? '<em>' + b0 + '%</em>' : ''}<b>${dr.name}</b><span>${dr.sub}</span>`); b.onclick = () => startDrill(dr.id); dw.appendChild(b); });
 }
 document.querySelectorAll('#modePick button').forEach(b => b.onclick = () => { pick.mode = b.dataset.m; document.querySelectorAll('#modePick button').forEach(x => x.classList.toggle('on', x === b)); });
-const begin = mode => { PF.track('case_start', { patient: pick.pt.id, mode: mode || pick.mode, comp: $('compPick').value }); return newCase(pick.pt, mode || pick.mode, { machine: $('machPick').value, fault: $('faultOpt').checked, comp: $('compPick').value }); };
+const begin = mode => { if (!room) return showStart(); PF.track('case_start', { patient: pick.pt.id, mode: mode || pick.mode, comp: $('compPick').value }); return newCase(pick.pt, mode || pick.mode, { machine: $('machPick').value, fault: $('faultOpt').checked, comp: $('compPick').value }); };
 $('go').onclick = () => { sfx.wake(); begin(); }; $('demoBtn').onclick = () => begin('demo');
 PF.mountChip($('acct')); PF.track('sim_open'); $('fbBtn').onclick = () => PF.openFeedback({ screen: 'start' });
 $('startTour').onclick = () => { begin('guided'); startTour(); };
@@ -769,10 +770,11 @@ document.addEventListener('gesturestart', e => e.preventDefault()); document.add
 // ---------------------------------------------------------------- 3D room and labels
 const labels = {};
 try {
+  if (new URLSearchParams(location.search).has('no3d')) throw new Error('3D off by request');
   room = createRoom($('scene'), { onPick: id => { if (S && S.station === id && !SHEET[id]) return; openStation(id); }, onProp: id => S && S.station === 'airway' ? pickUp(id) : false, onHover: id => { for (const k in labels) labels[k].classList.toggle('hover', k === id); } });
   for (const id in STN) { const l = el('div', 'lab', STN[id]); l.onclick = () => openStation(id); $('labels').appendChild(l); labels[id] = l; }
   window.__room = room;
-} catch (err) { console.warn('3D view unavailable; using the station bar only.', err); $('scene').style.display = 'none'; }
+} catch (err) { console.warn('3D view unavailable.', err); room = null; $('scene').style.display = 'none'; }
 
 // ---------------------------------------------------------------- tour (spotlight walkthrough)
 const TOUR = [
@@ -788,7 +790,7 @@ const TOUR = [
   ['#menuOpen', 'Menu', 'Restart, end the case for your grade, or switch patient and mode.'],
 ];
 let tourI = -1, tourDir = 1;
-function startTour() { leave(); closeMachine(); tourI = 0; tourDir = 1; showTour(); }
+function startTour() { if (!room) return; leave(); closeMachine(); tourI = 0; tourDir = 1; showTour(); }
 // Where a tour step points. Station steps light up the object in the room (label plus the space under it);
 // if that is off screen or hidden they fall back to the station's button in the bar.
 function tourRect(sel) {

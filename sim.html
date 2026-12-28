@@ -85,7 +85,7 @@
   <div class="card">
     <h1>OR Sim</h1>
     <p class="lead">You are the anesthesia provider. Put the patient to sleep, secure the airway, keep them safe. Then see your grade.</p>
-    <h3>Patient</h3><div id="ptPick" class="pick"></div>
+    <h3>Patient</h3><div id="ptPick" class="pick"><p id="boot" class="boot">Loading the operating room…</p></div>
     <div class="row"><button id="go" class="primary big">Start the case</button><div id="modePick" class="seg"><button data-m="guided" class="on">Guided</button><button data-m="exam">Exam</button></div><button id="demoBtn">Watch it done</button></div>
     <h3>Practice one part</h3><div id="drillPick" class="drills"></div>
     <div id="acct" class="acct"></div>
@@ -107,6 +107,7 @@
 <div id="tip" hidden><h4 id="tipT"></h4><p id="tipP"></p><div class="row"><span id="tipN"></span><button id="tipSkip">Skip</button><button id="tipNext" class="primary">Next</button></div></div>
 <div id="caption" hidden></div>
 
+<script>setTimeout(function () { var b = document.getElementById("boot"); if (b) { b.className = "boot fail"; b.innerHTML = "The room did not load. Check your connection, then <a href=\"\">reload the page</a>."; } }, 15000);</script>
 <script src="engine.js"></script>
 <script src="patient.js"></script>
 <script src="content.js"></script>
