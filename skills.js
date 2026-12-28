@@ -441,6 +441,7 @@ function mountGas(it) {
 // ---------------------------------------------------------------- keyboard
 document.addEventListener('keydown', e => {
   if (!S || S.done || $('play').hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.repeat && /^\d$/.test(e.key)) { e.preventDefault(); return; }   // a held number key must not answer the items that follow, unseen
   const it = S.items[S.i];
   if (e.key === 'Escape') { goHome(); return; }
   if (padUp(it)) {
@@ -461,7 +462,7 @@ function finish() {
   const row = it => it.kind === 'dose'
     ? `<li><b>${esc(it.name)}</b><span>${it.asks.map(a => esc(D.askText(a))).join(' · ')}</span><small>You typed ${it.res.map((r, k) => `<i class="${r.ok ? 'y' : 'x'}">${esc(r.said)}</i>`).join(' ')}. ${esc(it.work[it.work.length - 1])}</small></li>`
     : it.kind === 'timeout' ? `<li><b>${esc(it.name)}</b><span>${esc(it.right)}</span><small>You tapped: ${esc(it.res[0].said)}. ${esc(it.why)}</small></li>`
-    : it.kind === 'gas' ? `<li><b>${esc(it.title)}</b><span>${esc(it.right)}</span><small>${esc(it.read)}. You said: ${esc(it.res[0].said)}. ${esc(it.why)}</small></li>`
+    : it.kind === 'gas' ? `<li><b>${esc(it.title)}</b><span>${esc(it.right)}</span><small>${esc(it.story)}. ${esc(it.read)}. You said: ${esc(it.res[0].said)}. ${esc(it.why)}</small></li>`
     : it.kind === 'count' ? `<li><b>${esc(it.title)}</b><span>${it.missing} unaccounted for${it.actions ? ' · ' + esc(it.res[1].right) : ''}</span><small>You typed <i class="${it.res[0].ok ? 'y' : 'x'}">${esc(it.res[0].said)}</i>.${it.res[1] && !it.res[1].ok ? ` You said: ${esc(it.res[1].said)}.` : ''} ${esc(it.work[it.work.length - 1])}</small></li>`
     : `<li><b>${esc(it.name)}</b><span>${esc(it.res[1].right)}</span><small>You said: ${it.res.filter(r => !r.ok).map(r => esc(r.said)).join(', ')}. ${esc(it.def.cue)}</small></li>`;
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;

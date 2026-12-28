@@ -454,37 +454,36 @@ const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) * 
       const acid = ph100 < 740;                         // both high: lungs if the pH leans acid, metabolic if alkaline. both low: the reverse.
       return { dis: c > 0 ? (acid ? 'racid' : 'malk') : (acid ? 'macid' : 'ralk'), comp: 'full' };
     }
-    const fio2Of = on => { let m; return /^Room air \(21%\)$/.test(on) ? 0.21 : (m = /^Nasal, (\d) L\/min$/.exec(on)) ? 0.20 + 0.04 * +m[1] : (m = /^Ventilator, (\d+)%$/.exec(on)) ? +m[1] / 100 : NaN; };
+    const fio2Of = on => { let m; return /^Room air \(21%\)$/.test(on) ? 0.21 : (m = /^Nasal, (\d) L\/min$/.exec(on)) ? 0.20 + 0.04 * +m[1] : (m = /^(?:Ventilator|Oxygen mask), (\d+)%$/.exec(on)) ? +m[1] / 100 : NaN; };
     // Only three cases are plain enough to ask about. Anything else is 'unclear'.
     const readOxy = (po2, fio2) => po2 < 60 ? 'low' : fio2 === 0.21 && po2 >= 80 && po2 <= 100 ? 'ok' : fio2 >= 0.6 && po2 >= 200 ? 'high' : 'unclear';
     const NAME = { racid: 'Respiratory acidosis', ralk: 'Respiratory alkalosis', macid: 'Metabolic acidosis', malk: 'Metabolic alkalosis', normal: 'Normal gas' };
     const COMP = { none: 'Uncompensated', part: 'Partly compensated', full: 'Fully compensated', normal: 'Normal gas' };
-    const OXY = { low: 'Too low: needs more oxygen', ok: 'Normal: no change', high: 'High: turn the oxygen down' };
+    const OXY = { low: 'Too low: needs more oxygen', ok: 'Normal: no change', high: 'Too high: give less oxygen' };
     // What each option means. Two options with the same meaning may never be offered together, and an option not listed here fails.
     const MEANS = { 'Respiratory acidosis': 'racid', 'Respiratory alkalosis': 'ralk', 'Metabolic acidosis': 'macid', 'Metabolic alkalosis': 'malk', 'Normal gas': 'normal',
       'Uncompensated': 'none', 'Partly compensated': 'part', 'Fully compensated': 'full',
-      'Too low: needs more oxygen': 'more oxygen', 'Raise the oxygen': 'more oxygen', 'High: turn the oxygen down': 'less oxygen', 'Normal: no change': 'leave it', 'No change needed': 'leave it',
-      'Support the breathing': 'more breathing', 'Raise the rate': 'more breathing', 'Coach faster breathing': 'more breathing', 'Slow breaths, find cause': 'less breathing', 'Lower the rate': 'less breathing',
-      'Give sodium bicarbonate': 'bicarbonate', 'Give a sedative': 'sedative', 'Give insulin': 'insulin', 'Give a diuretic': 'diuretic',
+      'Too low: needs more oxygen': 'more oxygen', 'Give more oxygen': 'more oxygen', 'Too high: give less oxygen': 'less oxygen', 'Cannot tell from this slip': 'cannot tell', 'Normal: no change': 'leave it', 'No change needed': 'leave it',
+      'Support the breathing': 'more breathing', 'Raise the rate': 'more breathing', 'Rule out cause, slow breaths': 'less breathing', 'Lower the rate': 'less breathing',
       'Loss of stomach acid': 'cause: stomach', 'Acid build-up from diabetes': 'cause: diabetes', 'Bicarbonate lost in stool': 'cause: stool', 'Kidneys not clearing acid': 'cause: kidney', 'Anxious over-breathing': 'cause: fast breathing', 'Breathing too slowly': 'cause: slow breathing' };
     const CAUSES = { 'Loss of stomach acid': 'malk', 'Acid build-up from diabetes': 'macid', 'Bicarbonate lost in stool': 'macid', 'Kidneys not clearing acid': 'macid', 'Anxious over-breathing': 'ralk', 'Breathing too slowly': 'racid' };
     // Every patient line: what the slip beside it must show, how compensated it may be, and the one right answer when the
     // question is about that patient (first step, ventilator change or cause).
-    const VENT_LINE = 'On a ventilator after surgery, sedated';
+    const VENT_LINES = ['On a ventilator after surgery, sedated', 'On a ventilator overnight, sedated'], COPD_LINES = ['Long-term lung disease (COPD), feels as usual', 'COPD, more breathless for two days'], ANXIOUS_LINES = ['Anxious, breathing fast, fingers tingling', 'Frightened, breathing very fast, feels dizzy'], CALM = 'Rule out cause, slow breaths';
     const STORY = {
       'After an opioid: sleepy, slow shallow breaths': ['racid', 'none', 'Support the breathing'], 'After sedation: hard to wake, shallow breaths': ['racid', 'none', 'Support the breathing'],
-      'Long-term lung disease (COPD), feels as usual': ['racid', 'part full'], 'Anxious, breathing fast, fingers tingling': ['ralk', 'none', 'Slow breaths, find cause'],
-      'Frightened, breathing very fast, feels dizzy': ['ralk', 'none', 'Slow breaths, find cause'], 'Fever, breathing fast for three days': ['ralk', 'part'], 'Late pregnancy, feels well': ['ralk', 'full'],
-      'Diabetic, very high sugar, deep fast breaths': ['macid', 'part', 'Acid build-up from diabetes'], 'Severe diarrhea for four days': ['macid', 'none part', 'Bicarbonate lost in stool'],
-      'Kidney failure, missed dialysis twice': ['macid', 'none part', 'Kidneys not clearing acid'], 'Long-term kidney disease, feels as usual': ['macid', 'full'],
-      'Vomiting for three days': ['malk', 'none part', 'Loss of stomach acid'], 'Stomach tube on suction for four days': ['malk', 'none part', 'Loss of stomach acid'],
+      'Long-term lung disease (COPD), feels as usual': ['racid', 'full'], 'COPD, more breathless for two days': ['racid', 'part'], 'Anxious, breathing fast, fingers tingling': ['ralk', 'none', CALM],
+      'Frightened, breathing very fast, feels dizzy': ['ralk', 'none', CALM], 'Fever, breathing fast for three days': ['ralk', 'part'], 'Late pregnancy, feels well': ['ralk', 'full'],
+      'Diabetic, very high sugar, deep fast breaths': ['macid', 'part', 'Acid build-up from diabetes'], 'Severe diarrhea for four days': ['macid', 'part', 'Bicarbonate lost in stool'],
+      'Kidney failure, missed dialysis twice': ['macid', 'part', 'Kidneys not clearing acid'], 'Long-term kidney disease, feels as usual': ['macid', 'full'],
+      'Vomiting for three days': ['malk', 'part', 'Loss of stomach acid'], 'Stomach tube on suction for four days': ['malk', 'part', 'Loss of stomach acid'],
       'Before planned surgery, feels well': ['normal', 'normal'], 'Routine check, comfortable at rest': ['normal', 'normal'],
-      'Chest infection, breathless, lips look blue': ['ralk', 'none'], 'Chest infection, on oxygen, still breathless': ['ralk', 'none'],
-      'On a ventilator, infection in both lungs': ['normal', 'normal'], 'On a ventilator, just back from surgery': ['normal', 'normal'],
+      'Chest infection, breathless, lips look blue': ['ralk', 'none', 'Give more oxygen'], 'Chest infection, on oxygen, still breathless': ['ralk', 'none'],
+      'On a ventilator, infection in both lungs': ['normal', 'normal'], 'On a ventilator, just back from surgery': ['normal', 'normal'], 'On a 60% oxygen mask after surgery': ['normal', 'normal'],
     };
-    const VENT = { racid: 'Raise the rate', ralk: 'Lower the rate', normal: 'No change needed' }, STEP = { racid: 'Support the breathing', ralk: 'Slow breaths, find cause' };
-    const ASK = { name: 'What does this gas show?', comp: 'Compensated or not?', oxy: 'Is the PaO2 right for the oxygen?', step: 'First thing to do?', vent: 'First ventilator change?', cause: 'Most likely cause?' };
-    const bad = { shape: 0, print: 0, flag: 0, sane: 0, edge: 0, agree: 0, air: 0, mixed: 0, answer: 0, one: 0, same: 0, fair: 0, story: 0, quiet: 0, words: 0, track: 0 }, firstOf = {}, seen = { q: {}, name: {}, comp: {}, oxy: {}, right: {}, story: {}, slips: new Set(), nameComp: {} };
+    const VENT = { racid: 'Raise the rate', ralk: 'Lower the rate', normal: 'No change needed' }, STEP = { racid: 'Support the breathing', ralk: CALM };
+    const ASK = { name: 'What does this gas show?', comp: 'Compensated or not?', oxy: 'Is this PaO2 too low, fine, or more than needed?', step: 'First thing to do?', vent: 'First ventilator change?', cause: 'Most likely cause?' };
+    const bad = { shape: 0, print: 0, flag: 0, sane: 0, edge: 0, agree: 0, air: 0, mixed: 0, answer: 0, one: 0, same: 0, fair: 0, story: 0, quiet: 0, words: 0, track: 0, g1: 0, g2: 0, g3: 0, g5: 0, g6: 0, g8a: 0, g8c: 0 }, firstOf = {}, shownWrong = {}, shownIn = {}, rightIn = {}, seen = { q: {}, name: {}, comp: {}, oxy: {}, right: {}, story: {}, slips: new Set(), nameComp: {} };
     const perTrack = {};
     function readItem(it, track) {
       const note = (k, why) => { bad[k]++; if (!firstOf[k]) firstOf[k] = `${why}: ${it.q} "${it.story}" ${it.read} -> ${it.right}`; };
@@ -507,33 +506,53 @@ const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) * 
       if (!NAME[rd.dis]) { note('mixed', rd.dis); return; }
       if (rd.comp === 'full' && Math.abs(v.ph - 740) < KEEP.ph) note('edge', 'fully compensated pH too near 7.40');
       if (rd.dis !== it.dis || rd.comp !== it.comp) note('answer', `item says ${it.dis}/${it.comp}, the rule says ${rd.dis}/${rd.comp}`);
-      const want = it.q === 'name' ? NAME[rd.dis] : it.q === 'comp' ? COMP[rd.comp] : it.q === 'oxy' ? OXY[ox] : it.q === 'vent' ? VENT[rd.dis] : it.q === 'step' ? STEP[rd.dis] : (STORY[it.story] || [])[2];
+      const want = it.q === 'name' ? NAME[rd.dis] : it.q === 'comp' ? COMP[rd.comp] : it.q === 'oxy' ? OXY[ox] : it.q === 'vent' ? VENT[rd.dis] : it.q === 'step' ? (v.po2 < 60 ? 'Give more oxygen' : STEP[rd.dis]) : (STORY[it.story] || [])[2];
       if (right.length !== 1 || right[0].text !== want || it.right !== want) note('answer', 'the rule gives "' + want + '"');
       if (it.q === 'name' && rd.comp === 'full') note('answer', 'a name question on a slip whose pH is in range');
-      if (it.q === 'oxy' ? ox === 'unclear' || it.oxy !== ox : side(v.po2, NORMAL.po2) !== 0 || it.oxy !== null) note('quiet', it.q === 'oxy' ? 'not one of the three plain oxygen cases' : 'PaO2 out of range on a slip that is not about oxygen');
+      const copd = COPD_LINES.includes(it.story), anxious = ANXIOUS_LINES.includes(it.story), onAir0 = fio2 === 0.21;
+      if (it.q === 'oxy' ? ox === 'unclear' || it.oxy !== ox : (!copd && !(it.q === 'step' && want === 'Give more oxygen' && ox === 'low' && onAir0) && side(v.po2, NORMAL.po2) !== 0) || it.oxy !== null) note('quiet', it.q === 'oxy' ? 'not one of the three plain oxygen cases' : 'PaO2 out of range on a slip that is not about oxygen');
       if (it.q === 'cause' && (CAUSES[want] !== rd.dis || texts.some(t => t !== want && (!CAUSES[t] || CAUSES[t] === rd.dis)))) note('fair', 'a second cause of the same disorder is on offer');
       // exactly one option is right, and the marker agrees
       const k1 = it.options.findIndex(o => o.correct);
-      if (it.options.length !== (it.q === 'oxy' ? 3 : 4) || !it.options.every((o, k) => D.checkGas(it, k) === (k === k1)) || D.checkGas(it, -1) || D.checkGas(it, it.options.length) || D.checkGas(it, NaN) || D.checkGas(it, '0')) note('one', 'not exactly one right option');
+      if (it.options.length !== (it.q === 'oxy' || it.q === 'step' || it.q === 'vent' ? 3 : 4) || !it.options.every((o, k) => D.checkGas(it, k) === (k === k1)) || D.checkGas(it, -1) || D.checkGas(it, it.options.length) || D.checkGas(it, NaN) || D.checkGas(it, '0')) note('one', 'not exactly one right option');
       // no two options mean the same thing
       if (new Set(texts).size !== texts.length || new Set(it.options.map(o => o.id)).size !== texts.length || texts.some(t => !MEANS[t]) || new Set(texts.map(t => MEANS[t])).size !== texts.length) note('same', 'two options mean the same: ' + texts.join(' / '));
       // nothing offered as wrong could be defended for this patient
       const wrong = texts.filter(t => t !== want);
-      if (/reverse|naloxone|antidote|volume|breath size|paper bag/i.test(texts.join(' ')) || (it.q === 'step' && rd.dis === 'racid' && wrong.includes('Coach faster breathing')) || (it.q === 'step' && rd.dis === 'ralk' && (wrong.includes('Give a sedative') || wrong.includes('Support the breathing')))
-        || (wrong.includes('No change needed') && rd.dis === 'normal') || (wrong.includes('Raise the oxygen') && v.po2 < 80)) note('fair', 'a defensible option is marked wrong: ' + wrong.join(' / '));
+      if (/reverse|naloxone|antidote|volume|breath size|paper bag/i.test(texts.join(' ')) || (it.q === 'step' && rd.dis === 'ralk' && wrong.includes('Give a sedative'))
+        || (wrong.includes('No change needed') && rd.dis === 'normal') || (wrong.includes('Give more oxygen') && (v.po2 < 80 || /^Chest infection/.test(it.story))) || (it.q === 'step' && /^Give (sodium|insulin|a sedative)/.test(texts.join('|')))) note('fair', 'a defensible option is marked wrong: ' + wrong.join(' / '));
       // the story fits the slip
-      const st = STORY[it.story] || (it.story === VENT_LINE ? [rd.dis, rd.dis === 'normal' ? 'normal' : 'none'] : null);
-      if (!st || st[0] !== rd.dis || !st[1].split(' ').includes(rd.comp) || (it.story === VENT_LINE && !VENT[rd.dis]) || /ventilator/i.test(it.story) !== /^Ventilator/.test(it.slip.on) || (it.q === 'vent' && it.story !== VENT_LINE)) note('story', 'story and slip disagree');
+      const st = STORY[it.story] || (VENT_LINES.includes(it.story) ? [rd.dis, rd.dis === 'normal' ? 'normal' : 'none'] : null);
+      if (!st || st[0] !== rd.dis || !st[1].split(' ').includes(rd.comp) || (VENT_LINES.includes(it.story) && !VENT[rd.dis]) || /ventilator/i.test(it.story) !== /^Ventilator/.test(it.slip.on) || (it.q === 'vent' && !VENT_LINES.includes(it.story))) note('story', 'story and slip disagree');
+      // ---- the review fixes, restated here
+      const metabolic = rd.dis === 'macid' || rd.dis === 'malk', onAir = fio2 === 0.21, pct = Math.round(fio2 * 100);
+      // G1: breathing answers a metabolic disorder within hours, so no metabolic slip has a PaCO2 still in range
+      if (metabolic && (rd.comp === 'none' || (v.pco2 >= 35 && v.pco2 <= 45))) note('g1', 'G1 metabolic slip with PaCO2 in range');
+      if (it.q === 'comp' && want === 'Uncompensated' && !(rd.dis === 'racid' || rd.dis === 'ralk')) note('g1', 'G1 uncompensated from a story that is not acute respiratory');
+      // G2: stable COPD is fully compensated; a two-day flare is partly compensated with pH 7.25 to 7.33; on nasal oxygen the PaO2 is 55 to 75; never an oxygen question
+      if (copd && (rd.comp !== (it.story === COPD_LINES[0] ? 'full' : 'part') || (rd.comp === 'part' && (v.ph < 725 || v.ph > 733)) || !/^Nasal/.test(it.slip.on) || v.po2 < 55 || v.po2 > 75 || it.q === 'oxy')) note('g2', 'G2 COPD');
+      // G3: "more than needed" is 3.5 to 4.8 times the oxygen percent; room air never offers "give less"; nursing and emergency meet no ventilator patient in an oxygen question
+      if (it.q === 'oxy' && ((ox === 'high' && (v.po2 < Math.floor(3.5 * pct) || v.po2 > Math.ceil(4.8 * pct))) || (onAir ? texts.slice().sort().join('|') !== 'Cannot tell from this slip|Normal: no change|Too low: needs more oxygen' || want === 'Cannot tell from this slip' : texts.slice().sort().join('|') !== 'Normal: no change|Too high: give less oxygen|Too low: needs more oxygen')
+        || ((track === 'nursing' || track === 'emergency') && /ventilator/i.test(it.story + it.slip.on)) || /right for the oxygen/.test(it.ask))) note('g3', 'G3 oxygen question');
+      // G5: an anxious over-breather on room air has healthy lungs: PaO2 95 to 100
+      if (anxious && (!onAir || v.pco2 >= 35 || v.po2 < 95 || v.po2 > 100 || (it.q === 'step' && it.why !== 'Fast breathing blows off CO2. Rule out a physical cause, then coach slower breaths.'))) note('g5', 'G5 anxious PaO2 or why line');
+      // G6: after an opioid, sedation, anxiety or a ventilator setting the lungs are not the cause
+      if (/lungs are the cause|: the lungs\./.test(it.why) || (it.q === 'name' && rd.comp === 'none' && !/the breathing is the cause\.$/.test(it.why))) note('g6', 'G6 why line blames the lungs');
+      // G8a: each first step is always offered as the wrong answer beside the other; G8c: the long-term kidney patient is kept off two tracks
+      if ((it.q === 'step' && texts.slice().sort().join('|') !== 'Give more oxygen|Rule out cause, slow breaths|Support the breathing') || (it.q === 'vent' && texts.slice().sort().join('|') !== 'Lower the rate|No change needed|Raise the rate')) note('g8a', 'G8a an option that is never right is on offer');
+      if (it.q === 'step' || it.q === 'vent') { for (const t of texts) shownIn[t] = (shownIn[t] || 0) + 1; rightIn[want] = (rightIn[want] || 0) + 1; }
+      if (it.story === 'Long-term kidney disease, feels as usual' && (track === 'anesthesia' || track === 'respiratory')) note('g8c', 'G8c long-term kidney disease on ' + track);
+      for (const t of wrong) shownWrong[t] = (shownWrong[t] || 0) + 1;
       if ((rd.dis === 'racid' || v.pco2 > 45) && fio2 === 0.21 && v.po2 > 0.21 * 713 - v.pco2 / 0.8) note('air', 'a slow breather on room air with a normal PaO2');
       // wording
-      if (words(it.why) > 14 || it.why.length > 78 || words(it.cue) > 10 || it.ask.length > 34 || it.story.length > 46 || texts.some(t => words(t) > 5 || t.length > 28) || ('Blood gas: ' + it.name).length > 80 || !it.title || !it.read.includes('pH ' + rows.ph.value)
+      if (words(it.why) > 14 || it.why.length > 84 || words(it.cue) > 10 || it.ask.length > 48 || it.story.length > 46 || texts.some(t => words(t) > 5 || t.length > 28) || ('Blood gas: ' + it.name).length > 80 || !it.title || !it.read.includes('pH ' + rows.ph.value)
         || /\b(hypox|hypercap|hypocap|acidemia|alkalemia|minute ventilation|FiO2|Kussmaul|tachypn)/i.test([it.why, it.cue, it.ask, it.story, it.slip.on].concat(texts).join(' '))) note('words', 'wording');
       if (!D.GAS_MIX[track].includes(it.q) || ((track === 'nursing' || track === 'emergency') && it.q === 'vent')) note('track', it.q + ' on ' + track);
       const tally = (o, k) => { o[k] = (o[k] || 0) + 1; };
       tally(seen.q, it.q); tally(seen.right, it.q + ': ' + want); tally(seen.story, it.story); seen.slips.add(it.read.replace(/ · PaO2.*/, ''));
       if (it.q === 'name') { tally(seen.name, rd.dis); tally(seen.nameComp, rd.comp); } if (it.q === 'comp') tally(seen.comp, rd.comp); if (it.q === 'oxy') tally(seen.oxy, ox);
     }
-    let rounds = 0, mixBad = 0, nameTwice = 0, total = 0; const mixFirst = [];
+    let rounds = 0, mixBad = 0, nameTwice = 0, total = 0, storyMost = 0, normalMost = 0, storyWorst = ''; const mixFirst = [];
     for (const track of gasTracks) { perTrack[track] = { vent: 0, name: 0, step: 0, n: 0 };
       for (let seed = 1; seed <= 2000; seed++) { const round = D.genRound('gas', track, seed); rounds++;
         for (const it of round) { readItem(it, track); total++; perTrack[track].n++; if (perTrack[track][it.q] != null) perTrack[track][it.q]++; }
@@ -543,7 +562,10 @@ const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) * 
         const okMix = round.length === 10 && new Set(round.map(i => i.q)).size >= 4 && n('name') >= 2 && n('comp') >= 1 && n('oxy') >= 1
           && (track === 'respiratory' ? n('vent') === 3 : track === 'anesthesia' ? n('vent') === 2 : n('vent') === 0 && n('name') === 4 && n('step') === 3);
         if (!okMix) { mixBad++; if (mixFirst.length < 2) mixFirst.push(track + ' seed ' + seed + ': ' + round.map(i => i.q).join(' ')); }
-        if (new Set(names).size !== names.length) nameTwice++; } }
+        if (new Set(names).size !== names.length) nameTwice++;
+        const lines = {}; for (const i of round) lines[i.story] = (lines[i.story] || 0) + 1;
+        const most = Math.max(...Object.values(lines)); if (most > storyMost) { storyMost = most; storyWorst = track + ' seed ' + seed + ': "' + Object.keys(lines).find(k => lines[k] === most) + '" ' + most + ' times'; }
+        normalMost = Math.max(normalMost, round.filter(i => i.right === 'Normal gas').length); } }
     const dealt = total; { for (const track of gasTracks) { const r = D.rng(6100 + trackIds.indexOf(track)); for (let i = 0; i < 2000; i++) { readItem(D.genGas(track, r), track); total++; } } }
     const why = k => firstOf[k] || '';
     check('blood gas is listed for the four original tracks, after their three drills, and not for the operating room nurse', gasTracks.join() === oldTracks.join() && oldTracks.every(t => D.drillsFor(t).map(d => d.id).join() === 'dose,capno,monitor,gas') && !D.drillsFor('periop').some(d => d.id === 'gas') && D.GAS_MIX.periop === undefined && D.trackForDrill('gas', 'periop') === 'anesthesia' && D.trackForDrill('gas', 'periop', 'nursing') === 'nursing', gasTracks.join());
@@ -560,15 +582,26 @@ const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) * 
     check('exactly one option is right (three options for oxygen, four otherwise), and the marker takes only that one', bad.one === 0, why('one'));
     check('no two options on an item mean the same thing', bad.same === 0, why('same'));
     check('nothing offered as wrong could be defended: no second cause of the same disorder, no breath-size change, no reversal drug', bad.fair === 0, why('fair'));
-    check('the patient line fits the slip: sudden stories uncompensated, long ones compensated, ventilator stories on a ventilator', bad.story === 0 && Object.keys(STORY).concat(VENT_LINE).every(s => seen.story[s] > 100) && Object.keys(seen.story).length === Object.keys(STORY).length + 1, why('story') || Object.keys(seen.story).length + ' patient lines');
+    check('the patient line fits the slip: sudden stories uncompensated, long ones compensated, ventilator stories on a ventilator', bad.story === 0 && Object.keys(STORY).concat(VENT_LINES).every(s => seen.story[s] > 100) && Object.keys(seen.story).length === Object.keys(STORY).length + VENT_LINES.length, why('story') || Object.keys(seen.story).length + ' patient lines');
     check('oxygen questions use only the three plain cases; on every other slip the PaO2 is in range', bad.quiet === 0 && ['low', 'ok', 'high'].every(k => seen.oxy[k] > 3000), why('quiet') || JSON.stringify(seen.oxy));
     check('the why line is 14 words or fewer, the hint 10, options 5 words and 28 characters, and no jargon is left unexplained', bad.words === 0, why('words'));
     check('ventilator changes are asked on respiratory and anesthesia only; every kind asked is in the track\'s mix', bad.track === 0 && perTrack.respiratory.vent === 6000 && perTrack.nursing.vent === 0 && perTrack.emergency.vent === 0 && perTrack.anesthesia.vent === 4000, why('track') || JSON.stringify(perTrack));
     check('each round mixes at least four kinds; nursing and emergency get four names and three bedside first steps', mixBad === 0 && rounds === 8000, mixFirst.join(' | ') || rounds + ' rounds');
     check('the names asked for in one round are all different', nameTwice === 0);
-    check('every answer comes up: five names, four states of compensation, three oxygen cases, every first step, change and cause', Object.keys(NAME).every(k => seen.name[k] > 3000) && Object.keys(COMP).every(k => seen.comp[k] > 700) && Object.values(VENT).every(t => seen.right['vent: ' + t] > 2000) && Object.values(STEP).every(t => seen.right['step: ' + t] > 5000) && Object.keys(CAUSES).filter(t => !/breathing|Breathing/.test(t)).every(t => seen.right['cause: ' + t] > 600), JSON.stringify(seen.comp) + ' ' + JSON.stringify(seen.name));
-    check('name questions show uncompensated and partly compensated slips, never a fully compensated one', seen.nameComp.none > 10000 && seen.nameComp.part > 4000 && !seen.nameComp.full, JSON.stringify(seen.nameComp));
-    check('slips vary: over 300 different sets of pH, PaCO2 and HCO3', seen.slips.size > 300, seen.slips.size + ' different');
+    // the review fixes: each fails on the drill as first shipped
+    check('G1: no metabolic slip is uncompensated or has a PaCO2 inside 35 to 45; "Uncompensated" comes only from acute respiratory stories', bad.g1 === 0 && D.GAS.draw.macid.none === undefined && D.GAS.draw.malk.none === undefined && D.GAS_CASES.every(c => !/^m/.test(c.dis) || !c.comp.includes('none')), why('g1'));
+    check('G2: stable COPD is dealt fully compensated, the two-day flare partly (pH 7.25 to 7.33), both on nasal oxygen with PaO2 55 to 75 and never as an oxygen question', bad.g2 === 0 && COPD_LINES.every(s => seen.story[s] > 500), why('g2') || COPD_LINES.map(s => seen.story[s]).join(' '));
+    check('G3: the oxygen question asks "too low, fine, or more than needed"; "more than needed" is 3.5 to 4.8 times the percent; room air never offers "give less"; no ventilator patient for nursing or emergency', bad.g3 === 0 && seen.story['On a 60% oxygen mask after surgery'] > 1000 && D.GAS_OXY.high === 'Too high: give less oxygen', why('g3'));
+    check('G4: a held number key (a repeating keydown) is ignored, in every drill', /if \(e\.repeat && \/\^\\d\$\/\.test\(e\.key\)\) \{ e\.preventDefault\(\); return; \}/.test(srcJs) && srcJs.indexOf('if (e.repeat && ') < srcJs.indexOf('const it = S.items[S.i];\n  if (e.key === \'Escape\')') && srcJs.indexOf('if (e.repeat && ') > srcJs.indexOf("document.addEventListener('keydown'"));
+    check('G5: an anxious over-breather on room air prints a PaO2 of 95 to 100, and is told to rule out a cause before coaching slower breaths', bad.g5 === 0 && ANXIOUS_LINES.every(s => seen.story[s] > 1000) && D.GAS_ACTS.calm.text === CALM, why('g5'));
+    check('G6: no why line says the lungs are the cause of a respiratory disorder; it is the breathing', bad.g6 === 0 && !/lungs/.test(JSON.stringify(D.GAS_WHY)), why('g6'));
+    check('G7: in a round no patient line appears more than twice, and "Normal gas" is the right answer at most twice', storyMost <= 2 && normalMost <= 2 && D.GAS.normalShare === undefined, storyWorst + '; Normal gas right at most ' + normalMost + ' times');
+    check('G8a: a first step and a ventilator change offer the same three options every time, and each of the three is right for some patient; the options that were never right are gone', bad.g8a === 0 && Object.keys(shownIn).length === 6 && Object.keys(shownIn).every(t => rightIn[t] > 2500 && shownIn[t] - rightIn[t] > 5000) && ['faster', 'diuretic', 'bicarb', 'insulin', 'sedate', 'o2up'].every(k => !D.GAS_ACTS[k]), why('g8a') || Object.keys(shownIn).map(t => t + ': right ' + rightIn[t] + ' of ' + shownIn[t]).join('; '));
+    check('G8b: the Missed row on the end screen starts with the patient line', /<small>\$\{esc\(it\.story\)\}\. \$\{esc\(it\.read\)\}\. You said: /.test(srcJs));
+    check('G8c: the long-term kidney disease patient is never dealt to anesthesia or respiratory', bad.g8c === 0 && seen.story['Long-term kidney disease, feels as usual'] > 300, why('g8c'));
+    check('every answer comes up: five names, four states of compensation, three oxygen cases, every first step, change and cause', Object.keys(NAME).every(k => seen.name[k] > 3000) && Object.keys(COMP).every(k => seen.comp[k] > 700) && Object.values(VENT).every(t => seen.right['vent: ' + t] > 2000) && Object.values(STEP).concat('Give more oxygen').every(t => seen.right['step: ' + t] > 2500) && Object.keys(CAUSES).filter(t => !/breathing|Breathing/.test(t)).every(t => seen.right['cause: ' + t] > 600), JSON.stringify(seen.comp) + ' ' + JSON.stringify(seen.name));
+    check('name questions show uncompensated and partly compensated slips, never a fully compensated one', seen.nameComp.none > 5000 && seen.nameComp.part > 5000 && !seen.nameComp.full, JSON.stringify(seen.nameComp));
+    check('slips vary: over 250 different sets of pH, PaCO2 and HCO3', seen.slips.size > 250, seen.slips.size + ' different');
     // the rule itself, on slips written out by hand
     const rg = (ph, c, h) => { const x = readGas(Math.round(ph * 100), c, h); return x.dis + (x.comp ? '/' + x.comp : ''); };
     check('the reading rule on hand-written slips: the four disorders, three states of compensation, normal, and two mixed slips', rg(7.28, 58, 24) === 'racid/none' && rg(7.31, 62, 31) === 'racid/part' && rg(7.37, 57, 32) === 'racid/full' && rg(7.52, 28, 24) === 'ralk/none' && rg(7.43, 29, 19) === 'ralk/full'
@@ -583,16 +616,16 @@ const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) * 
     const sec = srcData.slice(srcData.indexOf('// ================================================================ 6. BLOOD GAS'), srcData.indexOf('// ================================================================ rounds and questions')), cut = sec.indexOf('export const GAS_ROWS');
     const code = sec.slice(cut).replace(/\/\/.*$/gm, '').replace(/'(?:[^'\\\n]|\\.)*'/g, "''").replace(/`(?:[^`\\]|\\.)*`/g, m => m.replace(/[^$]*?(\$\{[^}]*\})|[^$]+$/g, '$1'));
     const loose = (code.match(/\b\d+(\.\d+)?\b/g) || []).filter(x => !['0', '1', '2', '3', '100', '400', '1e', '9', '23', '59', '10000', '99999'].includes(x));
-    check('every number and threshold of the drill is in the GAS table: the code after it holds none', cut > 0 && loose.length === 0 && /^export const GAS = \{$/m.test(sec) && ['range', 'clear', 'limit', 'mid', 'hh', 'draw', 'low', 'lowBand', 'okBand', 'highBand', 'highOxygen', 'oxygen', 'alveolar', 'normalShare'].every(k => new RegExp('^  ' + k + ': ', 'm').test(sec.slice(0, cut)) || new RegExp('[ ,]' + k + ': ').test(sec.slice(0, cut))), loose.join(' '));
+    check('every number and threshold of the drill is in the GAS table: the code after it holds none', cut > 0 && loose.length === 0 && /^export const GAS = \{$/m.test(sec) && ['range', 'clear', 'limit', 'mid', 'hh', 'draw', 'low', 'lowBand', 'okBand', 'highMul', 'calmBand', 'copdBand', 'highOxygen', 'oxygen', 'alveolar'].every(k => new RegExp('^  ' + k + ': ', 'm').test(sec.slice(0, cut)) || new RegExp('[ ,]' + k + ': ').test(sec.slice(0, cut))), loose.join(' '));
     check('the table states the ranges and clearances asked for', JSON.stringify(D.GAS.range) === '{"ph":[7.35,7.45],"pco2":[35,45],"hco3":[22,26],"po2":[80,100]}' && JSON.stringify(D.GAS.clear) === '{"ph":0.02,"pco2":3,"hco3":2,"po2":3}' && JSON.stringify(D.GAS.limit) === '{"ph":[6.9,7.7],"pco2":[15,100],"hco3":[8,48],"po2":[35,500]}' && D.GAS.low === 60 && D.GAS.mid === 7.4 && D.GAS.draw.malk.full === undefined);
-    check('every patient has a line, a disorder and a use; every ask, cue and gloss is short; no option is offered beside itself', D.GAS_CASES.every(c => c.line && D.GAS_NAMES[c.dis] && c.use.length && c.o2.every(k => D.GAS.oxygen[k]) && (!c.act || (D.GAS_ACTS[c.act] && c.wrong.length >= 3 && !c.wrong.includes(c.act) && c.wrong.every(k => D.GAS_ACTS[k]) && words(c.why) <= 14))) && new Set(D.GAS_CASES.map(c => c.id)).size === D.GAS_CASES.length
-      && D.GAS_KINDS.every(k => words(k.cue) <= 10 && k.ask.length <= 34) && Object.values(D.GAS_GLOSS).every(g => words(g) <= 8 && g.length <= 42) && Object.values(D.GAS_WHY).every(o => Object.values(o).every(w => words(w) <= 14)));
+    check('every patient has a line, a disorder and a use; every ask, cue and gloss is short; no option is offered beside itself', D.GAS_CASES.every(c => c.line && D.GAS_NAMES[c.dis] && c.use.length && c.o2.every(k => D.GAS.oxygen[k]) && (!c.act || (D.GAS_ACTS[c.act] && c.wrong.length >= 2 && !c.wrong.includes(c.act) && c.wrong.every(k => D.GAS_ACTS[k]) && words(c.why) <= 14))) && new Set(D.GAS_CASES.map(c => c.id)).size === D.GAS_CASES.length
+      && D.GAS_KINDS.every(k => words(k.cue) <= 10 && k.ask.length <= 48) && Object.values(D.GAS_GLOSS).every(g => words(g) <= 8 && g.length <= 42) && Object.values(D.GAS_WHY).every(o => Object.values(o).every(w => words(w) <= 14)));
     // what the page draws and saves
     const mg = srcJs.slice(srcJs.indexOf('function mountGas('), srcJs.indexOf('// ---------------------------------------------------------------- keyboard'));
     check('skills.js draws the slip from the item: rows with value, flag and range, the oxygen given, and the patient line', /function slipHTML\(s\)/.test(srcJs) && /esc\(x\.label\)[\s\S]*esc\(x\.value\)[\s\S]*esc\(x\.flag\)[\s\S]*esc\(x\.range\)/.test(srcJs) && /<span>Oxygen given<\/span><b>\$\{esc\(s\.on\)\}<\/b>/.test(srcJs) && /<span>Patient<\/span><b>\$\{esc\(it\.story\)\}<\/b>/.test(mg) && /else if \(it\.kind === 'gas'\) mountGas\(it\);/.test(srcJs));
     check('the start screen pictures the drill, the round takes one tap per item, and a new slip ignores input for a moment', /gas: miniGas \}/.test(srcJs) && /function miniGas\(\)/.test(srcJs) && /it\.kind === 'gas' \? it\.options :/.test(srcJs) && /if \(it\.kind === 'gas' && held\(\)\) return;/.test(fnBody('answer', 'figure')) && /hold\(\);\n\}/.test(mg) && /it\.kind !== 'count' && it\.kind !== 'gas' && S\.step === 0/.test(srcJs));
     check('Guided shows the answer with the why line and explains each value once; Test shows neither', /esc\(it\.kind === 'gas' \? it\.why : /.test(srcJs) && /const gl = S\.mode === 'guided' \? glossOnce\(it\.gloss\.map\(k => D\.GAS_GLOSS\[k\]\)\) : '';/.test(mg) && /if \(glow \|\| gl\)/.test(mg));
-    check('the debrief lists a missed slip with its values, the right answer and the why line; the attempt is saved as skill:gas with its track', /it\.kind === 'gas' \? `<li><b>\$\{esc\(it\.title\)\}<\/b><span>\$\{esc\(it\.right\)\}<\/span><small>\$\{esc\(it\.read\)\}\. You said: /.test(srcJs) && /gas: 'Blood gas' \}/.test(srcJs) && D.DRILLS.find(d => d.id === 'gas').name === 'Blood gas' && ('skill:gas').length <= 40);
+    check('the debrief lists a missed slip with its values, the right answer and the why line; the attempt is saved as skill:gas with its track', /it\.kind === 'gas' \? `<li><b>\$\{esc\(it\.title\)\}<\/b><span>\$\{esc\(it\.right\)\}<\/span><small>\$\{esc\(it\.story\)\}\. \$\{esc\(it\.read\)\}\. You said: /.test(srcJs) && /gas: 'Blood gas' \}/.test(srcJs) && D.DRILLS.find(d => d.id === 'gas').name === 'Blood gas' && ('skill:gas').length <= 40);
     const rules = [...srcCss.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map(m => [m[1].trim(), m[2]]), ours = /\.(slip|slipbay|minislip|gasb|sl-[a-z])\b/, small = [];
     for (const [sel, body] of rules) { if (!ours.test(sel)) continue; for (const m of body.matchAll(/font(?:-size)?:[^;]*?(\d+(?:\.\d+)?)px/g)) if (+m[1] < 11) small.push(sel + ' ' + m[1]); }
     check('no text on the blood gas slip or its start-screen picture is set under 11 px', small.length === 0 && rules.filter(([sel]) => ours.test(sel)).length > 25, small.join(' | '));

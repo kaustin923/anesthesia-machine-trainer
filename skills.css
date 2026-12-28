@@ -279,6 +279,7 @@ footer.fine .wrap { display: block; }
   .board { padding: 5px 6px 6px; } .board .hd { padding-bottom: 4px; } .docs { gap: 5px; } .sk .doc { padding: 3px 5px 5px; gap: 3px; } .pp { min-height: 66px; padding: 3px 7px 4px; font-size: 13.5px; } .pp b { font-size: 14.5px; } .pp .big { font-size: 15.5px; } .pp .tm { font-size: 14.5px; } .fig { height: 56px; width: 32px; }
   .sk .key.go-on { min-height: 46px; font-size: 18px; } .sh { padding: 4px 9px; } .sh b { font-size: 18px; } .sr { font-size: 16px; padding: 1px 10px; } .sr b { font-size: 20px; } .sv { padding: 3px 10px; }
   /* a short phone: the sample line goes, so the slip, the question and Next all fit without scrolling */
+  .gasb .hd, .sl-f { display: none; }   /* the slip's own heading is enough; the two-line question and a longer why line need the room */
   .slipbay { padding: 6px 0 9px; } .slip { padding: 5px 11px 4px; } .sl-r b { font-size: 18px; line-height: 1.15; } .sl-m { display: none; } .sl-h { padding-bottom: 3px; border-bottom: 1px dashed #77796f; } .sl-c { padding-top: 2px; } .sl-f { margin-top: 3px; padding-top: 2px; }
 }
 
