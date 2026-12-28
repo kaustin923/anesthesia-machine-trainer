@@ -216,3 +216,33 @@ button.mini { display: inline-block; margin: 4px 0 0 2px; padding: 4px 10px; fon
 
 .printonly { display: none; }
 #start .seg button { min-height: 40px; } #start details.opts summary { padding: 10px 0; } #start .row a { display: inline-block; padding: 10px 2px; }
+
+/* ---- guided flow: waits, the end of the case, one clear target ---- */
+#waitbar { width: min(260px, 70%); margin: 5px auto 0; height: 6px; background: rgba(9, 14, 18, .8); box-shadow: 0 0 0 1px rgba(255, 201, 74, .35); } #waitbar i { background: var(--warn); transition: width .3s linear; }
+#hudcalm { grid-column: 1 / -1; font-size: 13px; line-height: 1.2; color: #bfe3ff; padding: 1px 2px 0; } #hudcalm:empty { display: none; } body.at-machine #hudcalm { display: none; }
+#endCard { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 13; width: min(300px, calc(100vw - 40px)); background: var(--pan); border: 1px solid #4a5a66; border-radius: 14px; padding: 16px 18px 18px; text-align: center; display: grid; gap: 4px; box-shadow: 0 16px 50px rgba(0, 0, 0, .6); } #endCard b { font-size: 21px; } #endCard span { color: #c3cfd7; font-size: 15px; } #endCard button { margin-top: 10px; min-height: 48px; }
+#spots.moving .spot { visibility: hidden; }
+.spot { width: 44px; height: 44px; }
+#bubble.below { transform: translate(-50%, 0); } #bubble.below::after { display: none; }
+/* the squeeze button during a timed wait: a ring that fills as the paralytic takes hold */
+#tray button.hold .ring { display: none; } #tray button.hold.timing { flex-direction: row; flex-wrap: wrap; column-gap: 9px; padding-left: 12px; } #tray button.hold.timing span, #tray button.hold.timing small { flex: 1 0 60%; text-align: left; } #tray button.hold.timing small { order: 3; padding-left: 39px; margin-top: -8px; }
+#tray button.hold.timing .ring { display: block; flex: none; width: 30px; height: 30px; border-radius: 50%; background: conic-gradient(var(--warn) calc(var(--p, 0) * 1%), rgba(255, 255, 255, .22) 0); -webkit-mask: radial-gradient(circle, transparent 9px, #000 10px); mask: radial-gradient(circle, transparent 9px, #000 10px); }
+/* chart: the three facts that drive the case are tapped to show they were read */
+.kv .fact { display: inline-block; text-align: left; min-height: 40px; padding: 6px 10px; background: #1b2731; border: 1px solid #3a4852; border-radius: 8px; line-height: 1.25; } .kv .fact.seen { border-color: #26553a; background: #14261c; } .kv .fact.seen::after { content: ' \2713'; color: var(--ok); font-weight: 700; }
+/* drug cart: the wanted drug is pinned; the rest fold away */
+details.alldrugs { margin-top: 10px; } details.alldrugs summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 600; color: #cfdae1; background: #18212a; border: 1px solid #2b3740; border-radius: 9px; padding: 0 12px; list-style: none; } details.alldrugs summary::-webkit-details-marker { display: none; } details.alldrugs summary::after { content: '\25BE'; margin-left: auto; color: var(--mut); } details.alldrugs[open] summary::after { content: '\25B4'; }
+/* touch targets: 40 px or more */
+#speed button { min-width: 40px; min-height: 40px; padding: 5px 6px; } .drug input { width: 70px; min-height: 40px; } .drug .dose button { min-height: 40px; min-width: 60px; } #panelClose, #machineClose { min-height: 40px; } .ph { padding-top: 8px; }
+.mini { min-height: 36px; }
+/* debrief: what to do next sits right under the advice; the long sheet folds away */
+.nextrow { margin: 4px 0 6px; } .nextrow button { flex: 1 1 200px; min-height: 48px; } #sheetFold summary { min-height: 40px; display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 600; text-transform: none; letter-spacing: 0; color: #cfdae1; background: #18212a; border: 1px solid #2b3740; border-radius: 9px; padding: 0 12px; list-style: none; } #sheetFold summary::-webkit-details-marker { display: none; } #sheetFold summary::after { content: '\25BE'; margin-left: auto; color: var(--mut); } #sheetFold[open] summary::after { content: '\25B4'; } #sheetFold[open] summary { margin-bottom: 6px; }
+/* where am I: a five-step strip under the patient's name on screens too narrow for the words */
+@media (max-width: 1100px) {
+  #phases { display: flex; position: absolute; left: 50px; bottom: 3px; margin: 0; gap: 4px; align-items: center; font-size: 11px; line-height: 1; pointer-events: none; }
+  #phases li { width: 14px; height: 4px; padding: 0; border: 0; border-radius: 2px; background: #3a4852; font-size: 0; color: transparent; overflow: hidden; }
+  #phases li:first-child { padding: 0; } #phases li.done { background: var(--ok); }
+  #phases li.cur { width: auto; height: auto; background: none; font-size: 11px; font-weight: 600; color: #fff; overflow: visible; }
+  #caseName { align-self: flex-start; margin-top: 6px; }
+}
+@media (max-width: 760px) { #caseName { margin-top: 5px; } #phases { left: 46px; } }
+@media (max-height: 520px) and (orientation: landscape) { #phases { display: none; } }

@@ -47,9 +47,10 @@
     <div class="n bp"><span>NIBP <i id="n-bpage"></i></span><b id="n-bp">--/--</b><em id="n-map"></em></div>
     <div class="n co2"><span>EtCO2</span><b id="n-co2">--</b><em id="n-rr"></em></div>
     <div class="n o2"><span>O2 in · out</span><b id="n-o2">--</b></div>
-    <div class="n tof"><span>TOF</span><b id="n-tof">--</b></div>
+    <div class="n tof"><span>Twitches (TOF)</span><b id="n-tof">--</b></div>
   </div>
   <div id="hudalarm"></div>
+  <div id="hudcalm"></div>
 </aside>
 
 <div id="spots"></div>
@@ -57,7 +58,7 @@
 <div id="toast" aria-live="polite"></div>
 
 <div id="bottom">
-<div id="coach"><button id="hint" type="button"></button><div id="why" hidden></div></div>
+<div id="coach"><button id="hint" type="button"></button><div id="waitbar" class="bar" hidden><i id="waitFill"></i></div><div id="why" hidden></div></div>
 <div id="tray"></div>
 
 <nav id="dock" aria-label="Stations">
@@ -86,6 +87,7 @@
 </section>
 
 <div id="busy" hidden><span id="busyTxt"></span><div class="bar"><i id="busyBar"></i></div></div>
+<div id="endCard" hidden role="status"><b id="endTxt">Case complete.</b><span id="endSub"></span><button id="endGo" class="primary big glow">See your grade</button></div>
 <div id="feed" hidden></div>
 
 <section id="start" class="modal">

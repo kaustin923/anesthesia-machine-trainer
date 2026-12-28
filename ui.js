@@ -106,9 +106,17 @@
   const qkEls = QK.map((k, i) => {
     const b = el('button', 'qk', `<span class="l">${k.l}</span><span class="v"></span>`);
     b.onclick = () => { if (!k.on()) return; if (sel && sel.k === k) return confirmSel(); sel = { k, val: k.get(), until: performance.now() + 12000 };
-      if (matchMedia('(pointer: coarse), (max-width: 900px)').matches) dial.open({ name: k.l.replace('TV mL', 'Tidal volume').replace('RR', 'Respiratory rate').replace('Pmax', 'Pressure limit').replace('Pinsp', 'Inspiratory pressure'), unit: { 'TV mL': 'mL', RR: '/min', PEEP: 'cmH2O', Pmax: 'cmH2O', Pinsp: 'cmH2O' }[k.l] || '', fmt: v => String(k.fmt(v)), min: k.min, max: k.max, step: k.step, get: () => sel && sel.k === k ? sel.val : k.get(), set: v => { if (sel && sel.k === k) { sel.val = v; sel.until = performance.now() + 60000; } }, done: () => { if (sel && sel.k === k) confirmSel(); } }); };
+      if (EMBED || matchMedia('(pointer: coarse), (max-width: 900px)').matches) dial.open({ presets: qkPresets(k), name: k.l.replace('TV mL', 'Tidal volume').replace('RR', 'Respiratory rate').replace('Pmax', 'Pressure limit').replace('Pinsp', 'Inspiratory pressure'), unit: { 'TV mL': 'mL', RR: '/min', PEEP: 'cmH2O', Pmax: 'cmH2O', Pinsp: 'cmH2O' }[k.l] || '', fmt: v => String(k.fmt(v)), min: k.min, max: k.max, step: k.step, get: () => sel && sel.k === k ? sel.val : k.get(), set: v => { if (sel && sel.k === k) { sel.val = v; sel.until = performance.now() + 60000; } }, done: () => { if (sel && sel.k === k) confirmSel(); } }); };
     $('quick').appendChild(b); return b;
   });
+  // Common settings for the keys that otherwise need many taps of +. Embedded, the setting the guide is asking for is always among them.
+  const QW = { tv: 'TV mL', rr: 'RR', peep: 'PEEP' };
+  function qkPresets(k) {
+    const vs = ({ 'TV mL': [400, 450, 500, 550], RR: [10, 12, 14, 16], PEEP: [0, 5, 8, 10] }[k.l] || []).slice(); let wv = null;
+    try { if (EMBED && QW[window.parent.__or.want] === k.l) wv = window.parent.__or.wantVal; } catch (e) { /* not embedded */ }
+    if (wv != null && !vs.includes(wv)) vs.push(wv);
+    return vs.sort((a, b) => a - b).map(v => [v, String(k.fmt(v))]);
+  }
   function turn(d) { if (!sel) return; sel.val = clamp(+(sel.val + d * sel.k.step).toFixed(3), sel.k.min, sel.k.max); sel.until = performance.now() + 12000; }
   function confirmSel() { if (!sel) return; sel.k.set(sel.val); note('Set ' + sel.k.l + ' to ' + sel.k.fmt(sel.val)); sel = null; }
   $('whUp').onclick = () => turn(1); $('whDown').onclick = () => turn(-1); $('whOk').onclick = confirmSel;
@@ -125,8 +133,9 @@
     const show = () => { if (!cur) return; const v = cur.get(); $('dialVal').textContent = (cur.fmt ? cur.fmt(v) : v) + (cur.unit && !(cur.fmt && cur.fmt(v) !== String(v) && isNaN(parseFloat(cur.fmt(v)))) ? ' ' + cur.unit : ''); $('dialRange').value = v; [...$('dialPre').children].forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.v - v) < cur.step / 2)); };
     const setV = v => { if (!cur) return; v = clamp(Math.round(v / cur.step) * cur.step, cur.min, cur.max); cur.set(+v.toFixed(3)); show(); };
     const stepBtn = (b, d) => { const stop = () => { clearTimeout(rep); clearInterval(rep); }; b.addEventListener('pointerdown', e => { e.preventDefault(); if (!cur) return; setV(cur.get() + d * cur.step); stop(); rep = setTimeout(() => { rep = setInterval(() => setV(cur.get() + d * cur.step * (cur.max - cur.min > 30 ? 2 : 1)), (cur.max - cur.min) / cur.step <= 40 ? 150 : 70); }, 400); }); ['pointerup', 'pointerleave', 'pointercancel'].forEach(k => b.addEventListener(k, stop)); b.style.touchAction = 'none'; };
-    stepBtn($('dialDn'), -1); stepBtn($('dialUp'), 1); $('dialRange').addEventListener('input', e => setV(+e.target.value)); $('dialDone').onclick = () => close();
-    function open(o) { if (cur && cur !== o && cur.done) cur.done(); cur = o; $('dialName').textContent = o.name || 'Setting'; const r = $('dialRange'); r.min = o.min; r.max = o.max; r.step = o.step; const p = $('dialPre'); p.innerHTML = ''; (o.presets || []).forEach(([v, l]) => { const b = el('button', '', l); b.dataset.v = v; b.onclick = () => setV(v); p.appendChild(b); }); $('dialDone').textContent = o.done ? 'Confirm' : 'Done'; box.hidden = false; document.body.classList.add('dial-open'); show(); }
+    $('dialDone').style.minHeight = '40px'; stepBtn($('dialDn'), -1); stepBtn($('dialUp'), 1); $('dialRange').addEventListener('input', e => setV(+e.target.value)); $('dialDone').onclick = () => close();
+    // Tapping the setting the guide asked for (it glows) also closes the control.
+    function open(o) { if (cur && cur !== o && cur.done) cur.done(); cur = o; $('dialName').textContent = o.name || 'Setting'; const r = $('dialRange'); r.min = o.min; r.max = o.max; r.step = o.step; const p = $('dialPre'); p.innerHTML = ''; (o.presets || []).forEach(([v, l]) => { const b = el('button', '', l); b.dataset.v = v; b.onclick = () => { const asked = b.classList.contains('want'); setV(v); if (asked) close(); }; p.appendChild(b); }); $('dialDone').textContent = 'Done'; box.hidden = false; document.body.classList.add('dial-open'); show(); }
     function close() { const c = cur; cur = null; box.hidden = true; document.body.classList.remove('dial-open'); if (c && c.done) c.done(); }
     document.addEventListener('pointerdown', e => { if (cur && !box.contains(e.target) && !e.target.closest('.knob')) close(); });
     return { open, close, show, get cur() { return cur; } };
@@ -216,21 +225,31 @@
   const toggleBV = () => { sim.mode = sim.mode === 'vent' ? 'bag' : 'vent'; sim.res = Math.min(sim.res, sim.mode === 'vent' ? 1.5 : 4); note('Bag/Vent switch to ' + (sim.mode === 'vent' ? 'VENT' : 'BAG')); };
   press($('bvSwitch'), toggleBV);
   // Shortcut chips: every control the case needs, one tap away on a small screen. Tapping one also brings the real knob into view.
-  { const qc = $('qc'), chips = [['o2Flow', 'O2', v => v.toFixed(1)], ['airFlow', 'Air', v => v.toFixed(1)], ['n2oFlow', 'N2O', v => v.toFixed(1)], ['apl', 'APL', v => v === 0 ? 'Open' : String(v)], ['mode', '', () => sim.mode === 'vent' ? 'Vent' : 'Bag'], ['vapDial', 'Sevo', v => v === 0 ? 'Off' : v.toFixed(1)]];
+  { const qc = $('qc'), chips = [['o2Flow', 'O2', v => v.toFixed(1)], ['airFlow', 'Air', v => v.toFixed(1)], ['n2oFlow', 'N2O', v => v.toFixed(1)], ['apl', 'APL', v => v === 0 ? 'Open' : String(v)], ['mode', 'Switch', () => sim.mode === 'vent' ? 'Vent' : 'Bag'], ['vapDial', 'Sevo', v => v === 0 ? 'Off' : v.toFixed(1)]];
     const reveal = n => { const sc = $('hwscroll'), r = n.getBoundingClientRect(), b = sc.getBoundingClientRect(); sc.scrollTo({ left: Math.max(0, sc.scrollLeft + r.left - b.left - b.width / 2 + r.width / 2), behavior: 'smooth' }); n.classList.remove('flash'); void n.getBoundingClientRect(); n.classList.add('flash'); };
     const els = chips.map(([key, label, fmt]) => { const b = el('button', 'chip', `<small>${label}</small><b></b>`); b.dataset.k = key; b.onclick = () => { if (key === 'mode') { toggleBV(); reveal($('bvSwitch')); } else { dial.open(CTL[key]); reveal(CTL[key].node); } }; qc.appendChild(b); return [b, key, fmt]; });
-    const QW = { tv: 'TV mL', rr: 'RR', peep: 'PEEP' };
-    let autoKey = null, dialWanted = null;
-    setInterval(() => { let want = null, shown = false; try { want = EMBED ? window.parent.__or.want : null; shown = EMBED && window.parent.document.body.classList.contains('at-machine'); } catch (e) { /* not embedded */ }
+    let autoKey = null, shownKey = null, shownN = 0;
+    { const st = el('style'); st.textContent = '.qk.want{position:relative;z-index:2;box-shadow:inset 0 0 0 2px #ffc94a,0 0 10px 1px rgba(255,201,74,.6)}.knob.want,#bvSwitch.want{filter:drop-shadow(0 0 5px #ffc94a) drop-shadow(0 0 2px #ffc94a);animation:knobwant 1.3s ease-in-out infinite}@keyframes knobwant{50%{filter:drop-shadow(0 0 13px #ffc94a) drop-shadow(0 0 4px #ffc94a)}}@media(prefers-reduced-motion:reduce){.knob.want,#bvSwitch.want{animation:none}}'; document.head.appendChild(st); }
+    setInterval(() => { let want = null, wv = null, shown = false; try { if (EMBED) { want = window.parent.__or.want; wv = window.parent.__or.wantVal; shown = window.parent.document.body.classList.contains('at-machine'); } } catch (e) { /* not embedded */ }
+      const small = matchMedia('(pointer: coarse), (max-width: 900px)').matches, qi = QK.findIndex(k => k.l === QW[want]);
       // arriving from the guide on a small screen: the control it asked for opens by itself
-      { const c = dial.cur, mine = !!c && !!want && CTL[want] === c; let wv = null; try { wv = EMBED ? window.parent.__or.wantVal : null; } catch (e) { /* not embedded */ } if (mine) dialWanted = c; if (!c) dialWanted = null;
-        [...$('dialPre').children].forEach(b => b.classList.toggle('want', mine && wv != null && +b.dataset.v === wv && Math.abs(c.get() - wv) > c.step / 2)); const qs = sel && c && c.done && QW[want] === sel.k.l && wv != null ? sel : null;
-        $('dialUp').classList.toggle('want', !!qs && qs.val < wv); $('dialDn').classList.toggle('want', !!qs && qs.val > wv);
-        $('dialDone').classList.toggle('want', !!c && (dialWanted === c && !mine || !!qs && qs.val === wv)); }
-      if (!shown) autoKey = null; else if (want && want !== autoKey && matchMedia('(pointer: coarse), (max-width: 900px)').matches) { const qi = QK.findIndex(k => k.l === QW[want]);
+      if (!shown) autoKey = null; else if (want && want !== autoKey && small) {
         if (CTL[want]) { autoKey = want; dial.open(CTL[want]); reveal(CTL[want].node); } else if (qi >= 0 && !sel && !dial.cur && QK[qi].on()) { autoKey = want; qkEls[qi].click(); } }
-      els.forEach(([b, key, fmt]) => { const t = fmt(key === 'mode' ? 0 : sim[key]); if (b.lastChild.textContent !== t) b.lastChild.textContent = t; b.classList.toggle('want', want === key); });
-      qkEls.forEach((b, i) => b.classList.toggle('want', QW[want] === QK[i].l)); }, 200); }
+      const c = dial.cur;
+      const mine = !!c && !!want && (CTL[want] === c || qi >= 0 && !!sel && sel.k === QK[qi] && !!c.done);   // the open control is the one the guide wants
+      // Exactly one thing glows. With the wanted control open: the setting inside it. Otherwise: its shortcut (small screens) or the real control (wide screens).
+      let pre = null; [...$('dialPre').children].forEach(b => { const on = mine && wv != null && +b.dataset.v === wv; b.classList.toggle('want', on); if (on) pre = b; });
+      { const v = mine && !pre && wv != null ? c.get() : null; $('dialUp').classList.toggle('want', v != null && v < wv - c.step / 2); $('dialDn').classList.toggle('want', v != null && v > wv + c.step / 2); }
+      const outer = !!want && !mine;
+      els.forEach(([b, key, fmt]) => { const t = fmt(key === 'mode' ? 0 : sim[key]); if (b.lastChild.textContent !== t) b.lastChild.textContent = t; b.classList.toggle('want', outer && small && want === key); });
+      qkEls.forEach((b, i) => b.classList.toggle('want', outer && QW[want] === QK[i].l));
+      for (const k in CTL) CTL[k].node.classList.toggle('want', outer && !small && want === k); $('bvSwitch').classList.toggle('want', outer && !small && want === 'mode');
+      // wide screens: the real control is brought fully into view, once per step
+      const tgt = outer && !small && shown ? (want === 'mode' ? $('bvSwitch') : CTL[want] ? CTL[want].node : qi >= 0 ? qkEls[qi] : null) : null;
+      if (!tgt) shownKey = null; else if (shownKey !== want) { shownKey = want; shownN = 0; try { tgt.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); } catch (e) { /* old browser */ } }
+      // a slow device may still be mid-scroll a second later: land it
+      else if (++shownN === 6) { try { tgt.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) { /* old browser */ } }
+    }, 200); }
   press($('cylValve'), () => { sim.cyl.open = !sim.cyl.open; note(sim.cyl.open ? 'Opened O2 cylinder' : 'Closed O2 cylinder'); });
   press($('o2hose'), () => { sim.pipeO2Connected = !sim.pipeO2Connected; note(sim.pipeO2Connected ? 'Reconnected O2 pipeline hose' : 'Disconnected O2 pipeline hose'); });
   hold($('flushBtn'), () => { sim.flush = true; }, () => { sim.flush = false; });
