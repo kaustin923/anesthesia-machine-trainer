@@ -4,7 +4,7 @@ const API = 'https://roionuhtmbcjsiiqicuu.supabase.co';
 const KEY = 'sb_publishable_n4qS5JDCGGarzCj7aOguTA_nZ_66JlK'; // public key; access is limited by row level security
 const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm';
 export const VERSION = '0.9';
-export const ROLES = [['srna', 'Nurse anesthesia student (SRNA)'], ['crna', 'CRNA'], ['nursing_student', 'Nursing student'], ['aa_student', 'Anesthesiologist assistant student'], ['resident', 'Resident or medical student'], ['educator', 'Faculty or simulation educator'], ['other', 'Something else']];
+export const ROLES = [['srna', 'Nurse anesthesia student (SRNA)'], ['crna', 'CRNA'], ['aa_student', 'Anesthesiologist assistant student'], ['nursing_student', 'Nursing student'], ['rn', 'Registered nurse'], ['rt_student', 'Respiratory therapy student'], ['rt', 'Respiratory therapist'], ['paramedic', 'Paramedic or EMT'], ['resident', 'Resident or medical student'], ['educator', 'Faculty or simulation educator'], ['other', 'Something else']];
 
 const store = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
