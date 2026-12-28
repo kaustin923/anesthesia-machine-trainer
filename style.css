@@ -152,3 +152,4 @@ html,body{touch-action:manipulation}
 #alarmmsg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:420px){#alarmmsg{font-size:13px;letter-spacing:0;padding:2px 7px}}
 @media(max-width:480px){.ng{padding:2px 5px}.ng .nrow{gap:5px;min-width:0}.ng .nrow div{gap:3px;min-width:0}.ng.vol b{font-size:19px}.ng.vol b.s{font-size:13.5px}}
+#alarmtext{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}

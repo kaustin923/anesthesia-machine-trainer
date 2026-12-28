@@ -449,7 +449,7 @@ function finish() {
   if (!real) { $('savedNote').textContent = 'Check run: not saved.'; return; }
   // The progress page was built for cases: it prints lowest SpO2 for every row. 100 reads as "nothing happened" there; 0 would read as a death.
   PF.saveAttempt({ patient: 'skill:' + drillId, mode, comp: track, pct, letter, passed, case_seconds: sec, min_spo2: 100, items: S.items.map(it => ({ label: itemLabel(it), pts: ptsOf(it), got: it.got, crit: false })) })
-    .then(res => { const n = $('savedNote'); if (n && S && S.token === tk) n.textContent = res.where === 'account' ? 'Saved to your account.' : 'Saved on this device.'; }).catch(() => {});
+    .then(res => { const n = $('savedNote'); if (n && S && S.token === tk) n.textContent = res.where === 'account' ? 'Saved to your account.' : res.where === 'none' ? 'Not saved. This browser is blocking storage.' : 'Saved on this device.'; }).catch(() => {});
 }
 
 // ---------------------------------------------------------------- autoplay, for checking the whole flow without hands

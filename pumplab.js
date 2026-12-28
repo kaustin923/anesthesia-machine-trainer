@@ -300,7 +300,7 @@ function finishCase() {
   const pol = casePolicy({ mode: S.mode, scripted: S.fromScript });   // scripted runs are neither counted nor saved
   if (pol.track) PF.track('pump_finish', { s: scn.id, v: sim.variant, mode: S.mode, pct: r.pct, pass: r.pass, sec: r.seconds, why: r.reason });
   if (!pol.save) return;
-  const note = $('savedNote'), shown = where => { if (S.sim !== sim || !$('savedNote')) return; if (where === 'account') note.innerHTML = 'Saved to your account. <a href="progress.html">Progress</a>'; else { note.innerHTML = 'Saved on this device. <button type="button" id="fbBtn">Send feedback</button>'; $('fbBtn').onclick = () => PF.openFeedback({ page: 'pumplab', s: scn.id, v: sim.variant, mode: S.mode, pct: r.pct }); } };
+  const note = $('savedNote'), shown = where => { if (S.sim !== sim || !$('savedNote')) return; if (where === 'none') { note.textContent = 'Not saved. This browser is blocking storage.'; return; } if (where === 'account') note.innerHTML = 'Saved to your account. <a href="progress.html">Progress</a>'; else { note.innerHTML = 'Saved on this device. <button type="button" id="fbBtn">Send feedback</button>'; $('fbBtn').onclick = () => PF.openFeedback({ page: 'pumplab', s: scn.id, v: sim.variant, mode: S.mode, pct: r.pct }); } };
   PF.saveAttempt(attemptRow(sim, S.mode)).then(res => shown(res.where)).catch(() => {});
 }
 
