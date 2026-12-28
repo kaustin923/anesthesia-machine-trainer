@@ -271,3 +271,5 @@ sub { font-size: .72em; line-height: 0; }
   .want, #lamp.high, #lamp.med, #alarmbar.high, .mc.bad, #slip.new, #finding p.new { animation: none !important; }
   #hose { transition: none; }
 }
+@media (min-width: 900px) and (max-width: 1180px) { .tile { font-size: 12.5px; letter-spacing: -.1px; } }
+@media (min-width: 900px) and (max-width: 1010px) { .tile { font-size: 11px; letter-spacing: -.2px; } }
