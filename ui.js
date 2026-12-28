@@ -31,9 +31,14 @@
   // ================= display: waveforms =================
   const COLS = 600, SWEEP = 12;
   const wave = { paw: new Float32Array(COLS), flow: new Float32Array(COLS), co2: new Float32Array(COLS), col: 0 };
+  // A slow frame or a faster clock can jump several columns at once: fill the ones in between so no stale stripe is left behind.
+  let recT = -1; const recV = [0, 0, 0];
   function record() {
-    const c = Math.floor((sim.t % SWEEP) / SWEEP * COLS);
-    wave.paw[c] = sim.Pc; wave.flow[c] = sim.flowY * 60; wave.co2[c] = sim.co2Y * 713; wave.col = c;
+    const c = Math.floor((sim.t % SWEEP) / SWEEP * COLS), v = [sim.Pc, sim.flowY * 60, sim.co2Y * 713], dt = sim.t - recT;
+    let n = recT < 0 || dt <= 0 || dt > 3 ? 1 : (c - wave.col + COLS) % COLS;
+    for (let k = 1; k <= n; k++) { const i = (c - n + k + COLS) % COLS, f = k / n; wave.paw[i] = recV[0] + (v[0] - recV[0]) * f; wave.flow[i] = recV[1] + (v[1] - recV[1]) * f; wave.co2[i] = recV[2] + (v[2] - recV[2]) * f; }
+    if (!n) { wave.paw[c] = v[0]; wave.flow[c] = v[1]; wave.co2[c] = v[2]; }
+    wave.col = c; recT = sim.t; recV[0] = v[0]; recV[1] = v[1]; recV[2] = v[2];
   }
   const cv = $('waves'), cx = cv.getContext('2d');
   function sizeCanvas() { const d = window.devicePixelRatio || 1, w = Math.round(cv.clientWidth * d), h = Math.round(cv.clientHeight * d); if (w && h && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; } }
@@ -119,7 +124,7 @@
     document.body.appendChild(box); let cur = null, rep = 0;
     const show = () => { if (!cur) return; const v = cur.get(); $('dialVal').textContent = (cur.fmt ? cur.fmt(v) : v) + (cur.unit && !(cur.fmt && cur.fmt(v) !== String(v) && isNaN(parseFloat(cur.fmt(v)))) ? ' ' + cur.unit : ''); $('dialRange').value = v; [...$('dialPre').children].forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.v - v) < cur.step / 2)); };
     const setV = v => { if (!cur) return; v = clamp(Math.round(v / cur.step) * cur.step, cur.min, cur.max); cur.set(+v.toFixed(3)); show(); };
-    const stepBtn = (b, d) => { const stop = () => { clearTimeout(rep); clearInterval(rep); }; b.addEventListener('pointerdown', e => { e.preventDefault(); if (!cur) return; setV(cur.get() + d * cur.step); stop(); rep = setTimeout(() => { rep = setInterval(() => setV(cur.get() + d * cur.step * (cur.max - cur.min > 30 ? 2 : 1)), 70); }, 350); }); ['pointerup', 'pointerleave', 'pointercancel'].forEach(k => b.addEventListener(k, stop)); b.style.touchAction = 'none'; };
+    const stepBtn = (b, d) => { const stop = () => { clearTimeout(rep); clearInterval(rep); }; b.addEventListener('pointerdown', e => { e.preventDefault(); if (!cur) return; setV(cur.get() + d * cur.step); stop(); rep = setTimeout(() => { rep = setInterval(() => setV(cur.get() + d * cur.step * (cur.max - cur.min > 30 ? 2 : 1)), (cur.max - cur.min) / cur.step <= 40 ? 150 : 70); }, 400); }); ['pointerup', 'pointerleave', 'pointercancel'].forEach(k => b.addEventListener(k, stop)); b.style.touchAction = 'none'; };
     stepBtn($('dialDn'), -1); stepBtn($('dialUp'), 1); $('dialRange').addEventListener('input', e => setV(+e.target.value)); $('dialDone').onclick = () => close();
     function open(o) { if (cur && cur !== o && cur.done) cur.done(); cur = o; $('dialName').textContent = o.name || 'Setting'; const r = $('dialRange'); r.min = o.min; r.max = o.max; r.step = o.step; const p = $('dialPre'); p.innerHTML = ''; (o.presets || []).forEach(([v, l]) => { const b = el('button', '', l); b.dataset.v = v; b.onclick = () => setV(v); p.appendChild(b); }); $('dialDone').textContent = o.done ? 'Confirm' : 'Done'; box.hidden = false; document.body.classList.add('dial-open'); show(); }
     function close() { const c = cur; cur = null; box.hidden = true; document.body.classList.remove('dial-open'); if (c && c.done) c.done(); }
@@ -219,8 +224,11 @@
     setInterval(() => { let want = null, shown = false; try { want = EMBED ? window.parent.__or.want : null; shown = EMBED && window.parent.document.body.classList.contains('at-machine'); } catch (e) { /* not embedded */ }
       // arriving from the guide on a small screen: the control it asked for opens by itself
       { const c = dial.cur, mine = !!c && !!want && CTL[want] === c; let wv = null; try { wv = EMBED ? window.parent.__or.wantVal : null; } catch (e) { /* not embedded */ } if (mine) dialWanted = c; if (!c) dialWanted = null;
-        [...$('dialPre').children].forEach(b => b.classList.toggle('want', mine && wv != null && +b.dataset.v === wv && Math.abs(c.get() - wv) > c.step / 2)); $('dialDone').classList.toggle('want', !!c && dialWanted === c && !mine); }
-      if (!shown) autoKey = null; else if (want && want !== autoKey && CTL[want] && matchMedia('(pointer: coarse), (max-width: 900px)').matches) { autoKey = want; dial.open(CTL[want]); reveal(CTL[want].node); }
+        [...$('dialPre').children].forEach(b => b.classList.toggle('want', mine && wv != null && +b.dataset.v === wv && Math.abs(c.get() - wv) > c.step / 2)); const qs = sel && c && c.done && QW[want] === sel.k.l && wv != null ? sel : null;
+        $('dialUp').classList.toggle('want', !!qs && qs.val < wv); $('dialDn').classList.toggle('want', !!qs && qs.val > wv);
+        $('dialDone').classList.toggle('want', !!c && (dialWanted === c && !mine || !!qs && qs.val === wv)); }
+      if (!shown) autoKey = null; else if (want && want !== autoKey && matchMedia('(pointer: coarse), (max-width: 900px)').matches) { const qi = QK.findIndex(k => k.l === QW[want]);
+        if (CTL[want]) { autoKey = want; dial.open(CTL[want]); reveal(CTL[want].node); } else if (qi >= 0 && !sel && !dial.cur && QK[qi].on()) { autoKey = want; qkEls[qi].click(); } }
       els.forEach(([b, key, fmt]) => { const t = fmt(key === 'mode' ? 0 : sim[key]); if (b.lastChild.textContent !== t) b.lastChild.textContent = t; b.classList.toggle('want', want === key); });
       qkEls.forEach((b, i) => b.classList.toggle('want', QW[want] === QK[i].l)); }, 200); }
   press($('cylValve'), () => { sim.cyl.open = !sim.cyl.open; note(sim.cyl.open ? 'Opened O2 cylinder' : 'Closed O2 cylinder'); });

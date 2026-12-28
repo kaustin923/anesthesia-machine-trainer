@@ -294,7 +294,7 @@ function glow(h, atM) {
   if (h && tourI < 0 && !S.over) {
     if (atM) { if (h.st !== 'machine') add($('machineClose')); }
     else if (S.hold) add(q('#tray button.act, #tray button.hold'));
-    else if (h.st && h.st !== S.station) { add(q(`#dock button[data-st="${h.st}"]`)); add(labels[h.st]); if (!$('panel').hidden) add($('panelClose')); }
+    else if (h.st && h.st !== S.station) { add(q(`#dock button[data-st="${h.st}"]`)); add(labels[h.st]); }
     else if (S.station === 'drugs') { const t = h.t.toLowerCase(), k = Object.keys(DRUGS).filter(k => t.includes(DRUGS[k].name.toLowerCase().split(' ')[0])).sort((x, y) => t.indexOf(DRUGS[x].name.toLowerCase().split(' ')[0]) - t.indexOf(DRUGS[y].name.toLowerCase().split(' ')[0]))[0], row = k && q(`#panelBody .drug[data-d="${k}"]`);
       if (row) { const inp = row.querySelector('input'); add(inp.value ? row.querySelector('button') : inp); if (ui.glowRow !== k + ui.hintKey) { ui.glowRow = k + ui.hintKey; row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } } }
     else if (S.station === 'patient') { const m = $('more');
@@ -401,19 +401,22 @@ function drawSpots(nextId) {
   const list = room ? spotList() : [], box = $('spots'), seen = {};
   for (const sp of list) { let n = spotEls[sp.id]; if (!n) { n = spotEls[sp.id] = el('button', 'spot', '<i></i><span></span>'); n.type = 'button'; box.appendChild(n); }
     seen[sp.id] = 1; n.onclick = e => { e.stopPropagation(); if (tourI < 0) sp.run(); }; const lab = n.lastChild; if (lab.textContent !== sp.label) lab.textContent = sp.label;
-    n.className = 'spot' + (sp.side ? ' ' + sp.side : '') + (sp.done ? ' done' : '') + (sp.on ? ' on' : '') + (sp.id === nextId || (sp.group && sp.group === nextId) ? ' next' : ''); n.dataset.at = sp.at; }
-  for (const id in spotEls) if (!seen[id]) { spotEls[id].remove(); delete spotEls[id]; }
+    n.dataset.id = sp.id; n.dataset.side = sp.side || ''; { const sd = sideOf[sp.id] != null ? sideOf[sp.id] : sp.side; n.className = 'spot' + (sd ? ' ' + sd : '') + (sp.done ? ' done' : '') + (sp.on ? ' on' : '') + (sp.id === nextId || (sp.group && sp.group === nextId) ? ' next' : ''); } n.dataset.at = sp.at; }
+  for (const id in spotEls) if (!seen[id]) { spotEls[id].remove(); delete spotEls[id]; delete sideOf[id]; }
 }
-let spread = 0;
+let spread = 0, labTick = 0; const sideOf = {};
+// Labels sit beside their marker on whichever side is free, so the marker itself stays exactly on the body part.
 function spreadLabels() {
-  const ns = Object.values(spotEls).filter(n => n.style.display !== 'none').sort((x, y) => (y.classList.contains('next') ? 1 : 0) - (x.classList.contains('next') ? 1 : 0)), put = [];
-  for (const n of ns) n.lastChild.style.translate = '';
-  const rs = ns.map(n => n.lastChild.getBoundingClientRect());
-  ns.forEach((n, i) => { const r = rs[i]; if (!r.width) return; let dy = 0; const up = n.classList.contains('up');
-    for (let k = 0; k < 5; k++) { const hit = put.find(p => r.left < p.right + 4 && r.right > p.left - 4 && r.top + dy < p.bottom + 2 && r.bottom + dy > p.top - 2); if (!hit) break; dy = up ? hit.top - 3 - r.bottom : hit.bottom + 3 - r.top; }
-    if (dy) n.lastChild.style.translate = `0 ${Math.round(dy)}px`; put.push({ left: r.left, right: r.right, top: r.top + dy, bottom: r.bottom + dy }); });
+  const ns = Object.values(spotEls).filter(n => n.style.display !== 'none' && !n.classList.contains('done')).sort((x, y) => (y.classList.contains('next') ? 1 : 0) - (x.classList.contains('next') ? 1 : 0));
+  const top = $('hud').getBoundingClientRect().bottom + 2, dots = ns.map(n => { const r = n.firstChild.getBoundingClientRect(); return { n, left: r.left - 2, right: r.right + 2, top: r.top - 2, bottom: r.bottom + 2 }; }), put = [];
+  const hit = (r, n) => r.left < 3 || r.right > innerWidth - 3 || r.top < top || put.some(p => r.left < p.right + 3 && r.right > p.left - 3 && r.top < p.bottom + 2 && r.bottom > p.top - 2) || dots.some(d => d.n !== n && r.left < d.right && r.right > d.left && r.top < d.bottom && r.bottom > d.top);
+  for (const n of ns) { const id = n.dataset.id, lab = n.lastChild, own = n.dataset.side || '', order = [...new Set([sideOf[id] != null ? sideOf[id] : own, own, own === 'left' ? '' : 'left', 'up', 'down', own === 'left' ? 'left' : ''])]; let ok = null, r = null;
+    lab.style.translate = '';
+    for (const s of order) { n.classList.remove('left', 'up', 'down'); if (s) n.classList.add(s); r = lab.getBoundingClientRect(); if (!r.width) break; if (!hit(r, n)) { ok = s; break; } }
+    if (ok == null) { n.classList.remove('left', 'up', 'down'); if (own) n.classList.add(own); r = lab.getBoundingClientRect(); sideOf[id] = own; let dy = 0; for (let k = 0; k < 5; k++) { const p = put.find(p => r.left < p.right + 3 && r.right > p.left - 3 && r.top + dy < p.bottom + 2 && r.bottom + dy > p.top - 2); if (!p) break; dy = p.bottom + 3 - r.top; } if (dy) lab.style.translate = `0 ${Math.round(dy)}px`; put.push({ left: r.left, right: r.right, top: r.top + dy, bottom: r.bottom + dy }); }
+    else { sideOf[id] = ok; put.push(r); } }
 }
-function placeSpots() { if (++spread % 12 === 0) spreadLabels(); for (const id in spotEls) { const n = spotEls[id], q = room.projectPoint(n.dataset.at); n.style.display = q.visible ? '' : 'none'; if (q.visible) { n.style.left = q.x + 'px'; n.style.top = q.y + 'px'; } } const b = $('bubble'); if (!b.hidden) { const q = room.projectPoint('crown'), f = room.projectPoint('face'), y = Math.min(q.y, f.y) - 26; b.style.left = clamp(f.x, 150, innerWidth - 150) + 'px'; b.style.top = Math.max(y, 150) + 'px'; } }
+function placeSpots() { if (++spread % 10 === 0) spreadLabels(); for (const id in spotEls) { const n = spotEls[id], q = room.projectPoint(n.dataset.at); n.style.display = q.visible ? '' : 'none'; if (q.visible) { n.style.left = q.x + 'px'; n.style.top = q.y + 'px'; } } const b = $('bubble'); if (!b.hidden) { const q = room.projectPoint('crown'), f = room.projectPoint('face'), y = Math.min(q.y, f.y) - 26; b.style.left = clamp(f.x, 150, innerWidth - 150) + 'px'; b.style.top = Math.max(y, 150) + 'px'; } }
 
 // ---------------------------------------------------------------- laryngoscopy: what you see down the blade
 const glot = (() => {
@@ -521,9 +524,10 @@ function hint() {
     if (!S.intubated && c.endAt != null && !c.reox && !has('intub')) return H('patient', 'Mask ventilate until CO2 returns, then try again.', 'Re-oxygenate between attempts.', 'squeeze');
   }
   if (has('monitors') && pt.nibp.map != null && pt.nibp.map < 65 && pt.Ce.phenylephrine < 30 && pt.Ce.ephedrine < 3) return H('drugs', 'Pressure is low. Phenylephrine 50–100 mcg.', 'A mean under 65 starves the heart, brain and kidneys. Ephedrine 5–10 mg also works.');
+  { const h = S.hold; if (h) return H('airway', h.id === 'scope' ? (h.step === 2 ? 'Dim light. Swap the handle.' : 'Snap the blade open and look at the light.') : h.id === 'yank' ? 'Hold your thumb over the tip. Watch the gauge.' : h.step < 2 ? 'Inflate the cuff and check it holds.' : 'Deflate it and load the stylet.', ''); }
   if (!has('chart')) return H('chart', 'Read the chart.', 'Weight, allergies and the airway exam drive every dose.');
   if (!has('suction') || !has('scope') || !has('tubeReady')) {
-    const h = S.hold, why = 'You cannot go looking for equipment once the patient stops breathing.';
+    const h = null, why = 'You cannot go looking for equipment once the patient stops breathing.';
     if (h) return H('airway', h.id === 'scope' ? (h.step === 2 ? 'Dim light. Swap the handle.' : 'Snap the blade open and look at the light.') : h.id === 'yank' ? 'Hold your thumb over the tip. Watch the gauge.' : h.step < 2 ? 'Inflate the cuff and check it holds.' : 'Deflate it and load the stylet.', '');
     if (!has('suction')) return H('airway', 'Test the suction.', why, 'suction'); if (!has('scope')) return H('airway', 'Check the laryngoscope light.', why, 'scope');
     return H('airway', `Prepare a tube: ${male ? '7.5 or 8.0' : '7.0 or 7.5'}.`, 'Usual adult sizes: 7.0–7.5 for women, 7.5–8.0 for men.', 'tube');
@@ -559,7 +563,8 @@ function hint() {
   if (!has('secure')) return H('patient', 'Tape the tube.', '', 'secure');
   if (sim.mode !== 'vent') return H('machine', `Machine: Bag → Vent. Tidal volume ${Math.round(ibw * 6)}–${Math.round(ibw * 8)} mL, PEEP 5.`, '6–8 mL per kg of ideal weight.');
   if (tvk < 5.9 || tvk > 8.1 || sim.peep < 4) return H('machine', `Ventilator: tidal volume ${Math.round(ibw * 6)}–${Math.round(ibw * 8)} mL (now ${Math.round(sim.tv * 1000)}), PEEP 5 (now ${sim.peep}).`, 'Lung-protective ventilation uses ideal weight.');
-  if (sim.t - S.lastBreathT < 20 && sim.m.etco2 > 47 && sim.t - S.ev.vent > 60) return H('machine', `CO2 is ${Math.round(sim.m.etco2)}. Raise the rate.`, 'Aim for 35–45 mmHg.');
+  if (S.rrSeen !== sim.rr) { if (S.rrSeen != null) S.rrT = sim.t; S.rrSeen = sim.rr; }
+  if (sim.t - S.lastBreathT < 20 && sim.m.etco2 > 47 && sim.t - S.ev.vent > 60) { if (sim.t - (S.rrT || -1e9) < 75) return H(null, `Rate changed. CO2 is coming down (${Math.round(sim.m.etco2)}).`, 'It takes a minute or two to settle. Aim for 35–45 mmHg.'); return H('machine', `CO2 is ${Math.round(sim.m.etco2)}. Raise the rate.`, 'Aim for 35–45 mmHg.'); }
   if (!has('volatile')) return sim.vapDial >= 1.5 && sim.mode === 'vent' ? H(null, `Sevoflurane is on. It takes a minute to build (MAC ${(pt.macFrac || 0).toFixed(1)}).`, 'Aim for about 1 MAC. Raising fresh gas flow gets you there faster.') : H('machine', 'Sevoflurane on, about 2%.', 'The propofol is wearing off. A paralysed patient with no anesthetic is aware.');
   if (!has('d_cefazolin') && !has('incision')) return H('drugs', 'Antibiotic before incision: cefazolin.', '');
   if (fgf > 3.05) return H('machine', 'Fresh gas down to 2 L/min, with some air.', 'Saves agent and heat. Air helps prevent absorption atelectasis.');
@@ -723,7 +728,7 @@ function prep(stage) {
 function startDrill(id) {
   const dr = DRILLS.find(x => x.id === id); if (!dr) return; PF.track('drill_start', { drill: id, patient: pick.pt.id });
   newCase(pick.pt, 'guided', { machine: $('machPick').value, fault: false, comp: dr.comp || 'none', drill: id }); S.drill = dr; prep(dr.to);
-  say({ setup: 'Nothing is checked yet. Start at the airway cart.', preop: 'Your equipment is ready. The patient is waiting.', induce: 'Monitors are on. Preoxygenate, then induce.', tube: 'Asleep, relaxed, 0 of 4 twitches. Your turn.', vent: 'The tube is in and confirmed. Set up the machine.', spasm: 'The patient has just gone to sleep. Start mask ventilation.', cantvent: 'The patient has just gone to sleep. Start mask ventilation.', eso: 'Asleep, relaxed, 0 of 4 twitches. Intubate.' }[id]);
+  say({ setup: 'Nothing is checked yet. Chart first, then the airway cart.', preop: 'Your equipment is ready. The patient is waiting.', induce: 'Monitors are on. Preoxygenate, then induce.', tube: 'Asleep, relaxed, 0 of 4 twitches. Your turn.', vent: 'The tube is in and confirmed. Set up the machine.', spasm: 'The patient has just gone to sleep. Start mask ventilation.', cantvent: 'The patient has just gone to sleep. Start mask ventilation.', eso: 'Asleep, relaxed, 0 of 4 twitches. Intubate.' }[id]);
   if (dr.comp === 'spasm' || dr.comp === 'cantvent') { sim.apl = 20; S.jaw = false; }
   if (dr.to) openStation(id === 'vent' ? 'machine' : 'patient'); refresh();
 }
@@ -857,7 +862,7 @@ function frame(ts) {
       uiT = ts; hud.draw(); $('clock').textContent = fmtT(sim.t);
       const h = S.mode === 'guided' ? hint() : null, hk = h ? h.t + '|' + h.st + '|' + S.station : ''; ui.hint = h;
       if (hk !== ui.hintKey) { ui.hintKey = hk; $('why').hidden = true; const hb = $('hint'); { const ph = $('phint'); ph.hidden = !h; ph.textContent = h ? (h.st && h.st !== S.station ? 'Next: ' + h.t.replace(/^Machine: /, '').replace(/^(.)/, c => c.toLowerCase()) : h.t) : ''; } hb.innerHTML = ''; if (h) { hb.appendChild(el('span', '', h.t)); if (h.st && h.st !== S.station) hb.appendChild(el('span', 'go', STN[h.st].replace(/^Anesthesia /, '').replace(/^(.)/, c => c.toUpperCase()) + ' ›')); else if (h.why) hb.appendChild(el('span', 'q', '?')); } }
-      { const t = h && h.st === 'machine' ? h.t : '', tvk = sim.tv * 1000 / S.pt.ibw; window.__or.wantVal = !t ? null : /xygen (up to )?10/.test(t) && sim.o2Flow < 8 ? 10 : /APL/.test(t) ? 20 : /Sevoflurane/.test(t) ? 2 : /Fresh gas/.test(t) ? 1 : null; window.__or.want = !t ? null : /xygen 10/.test(t) && sim.apl >= 10 ? 'o2Flow' : /APL/.test(t) ? 'apl' : /Bag → Vent/.test(t) ? 'mode' : /Sevoflurane/.test(t) ? 'vapDial' : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? 'tv' : 'peep') : /Raise the rate/.test(t) ? 'rr' : /xygen|Fresh gas/.test(t) ? 'o2Flow' : null; }
+      { const t = h && h.st === 'machine' ? h.t : '', tvk = sim.tv * 1000 / S.pt.ibw; window.__or.wantVal = !t ? null : /xygen (up to )?10/.test(t) && sim.o2Flow < 8 ? 10 : /APL/.test(t) ? 20 : /Sevoflurane/.test(t) ? 2 : /Fresh gas/.test(t) ? 1 : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? Math.round(7 * S.pt.ibw / 25) * 25 : 5) : /Raise the rate/.test(t) ? Math.min(20, Math.max(sim.rr + 1, Math.ceil(sim.rr * sim.m.etco2 / 42))) : null; window.__or.want = !t ? null : /xygen 10/.test(t) && sim.apl >= 10 ? 'o2Flow' : /APL/.test(t) ? 'apl' : /Bag → Vent/.test(t) ? 'mode' : /Sevoflurane/.test(t) ? 'vapDial' : /^Ventilator/.test(t) ? (tvk < 5.9 || tvk > 8.1 ? 'tv' : 'peep') : /Raise the rate/.test(t) ? 'rr' : /xygen|Fresh gas/.test(t) ? 'o2Flow' : null; }
       $('mhint').textContent = h && h.st === 'machine' ? h.t.replace(/^Machine: /, '').replace(/^(.)/, c => c.toUpperCase()) : h ? 'Nothing to change here.' : '';
       document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('cur', S.station === b.dataset.st)); $('n-o2').parentNode.classList.toggle('look', !!h && h.spot === 'o2'); $('n-tof').parentNode.classList.toggle('look', !!h && h.spot === 'tof' && !!S.tofSeen);
       if (h && h.v && h.st === 'patient' && S.station === 'patient' && h.v !== S.pview && ts - (ui.userView || 0) > 6000) setPview(h.v);
@@ -882,7 +887,8 @@ function frame(ts) {
       st = { breath: clamp(sim.pt.V / 0.6, 0, 1.3), probe: m.probe, ecg: m.ecg, cuff: m.cuff, nerve: S.nerve, mask: S.maskOn && !L, ett: ui.tubeK > 0 && !S.lma, tubeK: ui.tubeK, lma: S.lma, opa: S.opa && !S.intubated && !S.lma, mouthOpen: !!L || S.mouthT > 0, secured: !!S.secured && !!S.intubated, cuffUp: S.cuff, steth: S.steth ? S.steth.spot : null,
         circuit: !!(S.maskOn || S.lma || (S.intubated && !L)), eyesOpen: pt.conscious, taped: has('tape'), bag: clamp(sim.res / 3, 0.1, 1) * (sim.squeeze ? 0.6 : 1), bellows: sim.mode === 'vent' ? clamp(sim.res / 1.5, 0, 1) : 1, absorbent: sim.f.absorbent, draped: has('incision'), drawScreens }; }
     room.update(dtReal, st);
-    const free = !S || !S.station || atM; for (const id in labels) { const p = room.project(id), l = labels[id]; l.style.display = p.visible && free && !atM && !(S && S.laryng) ? '' : 'none'; { const w = l.offsetWidth / 2 + 5; l.style.left = clamp(p.x, w, innerWidth - w) + 'px'; } l.style.top = p.y + 'px'; }
+    const free = !S || !S.station || atM; if (++labTick % 15 === 0) { const put = []; Object.values(labels).filter(l => l.style.display !== 'none').sort((x, y) => (y.classList.contains('glow') ? 1 : 0) - (x.classList.contains('glow') ? 1 : 0)).forEach(l => { l.style.translate = ''; const r = l.getBoundingClientRect(); let dy = 0; for (let k = 0; k < 4; k++) { const hit = put.find(p => r.left < p.right + 4 && r.right > p.left - 4 && r.top + dy < p.bottom + 2 && r.bottom + dy > p.top - 2); if (!hit) break; dy = hit.top - 4 - r.bottom; } if (dy) l.style.translate = `0 ${Math.round(dy)}px`; put.push({ left: r.left, right: r.right, top: r.top + dy, bottom: r.bottom + dy }); }); }
+    for (const id in labels) { const p = room.project(id), l = labels[id]; l.style.display = p.visible && free && !atM && !(S && S.laryng) ? '' : 'none'; { const w = l.offsetWidth / 2 + 5; l.style.left = clamp(p.x, w, innerWidth - w) + 'px'; } l.style.top = p.y + 'px'; }
     placeSpots();
   }
   requestAnimationFrame(frame);

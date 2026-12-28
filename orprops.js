@@ -34,7 +34,7 @@ export function buildProps(K, scene, { cart, patient, P, camera, changed }) {
     pr.apply = () => { bl.rotation.z = -1.5 * (1 - pr.k.open); const lv = pr.k.light * pr.bright; bulbM.emissiveIntensity = 9 * lv; lamp.intensity = 0.5 * lv; };
   });
   // ---------------- suction: rigid Yankauer tip on tubing, regulator with a gauge on the cart pole
-  const tintM = clearM(0xcfe9f5, 0.5, { roughness: 0.2 });
+  const tintM = clearM(0xa9dcee, 0.78, { roughness: 0.18 });
   const yank = make('yank', 0.28, Q().setFromEuler(new THREE.Euler(0.5, -0.25, 0.12)), (g, pr) => {
     for (let i = 0; i < 6; i++) cylX(0.0068, 0.011, tintM, 0.012 + i * 0.014, 0, 0, g, 12); cylX(0.0058, 0.095, tintM, 0.047, 0, 0, g, 12); cylX(0.0046, 0.012, M(0xf1f1ec, { roughness: 0.5 }), -0.004, 0, 0, g, 10);
     cyl(0.0035, 0.0035, 0.006, M(0x7fb7e6, { roughness: 0.4 }), 0.07, 0.0068, 0, g, 10);                                                   // thumb port
@@ -92,7 +92,7 @@ export function buildProps(K, scene, { cart, patient, P, camera, changed }) {
     if (name === 'held') { const f = V(0, 0, -1).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion), tv = 2 * Math.tan(camera.fov * Math.PI / 360), th = 2 * Math.tan(hf() / 2);
       // on an upright phone a long item is held on the diagonal so it can come close
       const tilt = pr !== scope && camera.aspect < 0.8 ? 1.12 : 0, hq = Q().setFromAxisAngle(V(0, 0, 1), tilt).multiply(pr.heldQ), q = camera.quaternion.clone().multiply(hq);
-      const d = THREE.MathUtils.clamp(Math.max(pr.len * Math.cos(tilt) / (0.7 * th), pr.len * Math.sin(tilt) / (0.5 * tv), (pr === scope ? 0.24 : 0.12) / (0.5 * tv)), 0.3, 0.8), c = V(-pr.len * 0.42, 0, 0).applyQuaternion(q);
+      const d = THREE.MathUtils.clamp(Math.max(pr.len * Math.cos(tilt) / (0.7 * th), pr.len * Math.sin(tilt) / (0.4 * tv), (pr === scope ? 0.24 : 0.12) / (0.5 * tv)), 0.3, 0.8), c = V(-pr.len * 0.42, 0, 0).applyQuaternion(q);
       return { p: camera.position.clone().addScaledVector(f, d).addScaledVector(up, 0.01).add(pr === scope ? V(0, 0.05, 0).applyQuaternion(camera.quaternion) : c), q }; }
     if (name === 'mouth') return pr === scope ? mouthPose() : { p: overMouth.p, q: overMouth.q };
     return pr.poses[name] || pr.poses.home;

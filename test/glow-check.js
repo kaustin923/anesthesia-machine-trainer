@@ -21,7 +21,7 @@ export async function follow(pid = 'reed', comp = 'none', maxSec = 240) {
     if (atM && h.st === 'machine') { if (!machine(h.t)) return { pid, comp, stuck: 'machine: ' + h.t, steps }; steps.push('[machine] ' + h.t); await zz(400); continue; }
     const all = [...document.querySelectorAll('.glow, .spot.next')].filter(vis), main = all.filter(n => !n.closest('#speed') && !n.classList.contains('lab')), n = main[0] || all[0];
     const key = h.t.replace(/\d+/g, '#') + '|' + (n ? n.innerText.trim() : 'none'); same = key === last ? same + 1 : 0; last = key;
-    if (!n && (document.querySelector('.n.look') || /Hold the seal|Wait for|Keep bagging/.test(h.t))) { if (same > 400) return { pid, comp, stuck: 'wait never ended: ' + h.t, steps }; continue; }
+    if (!n && (document.querySelector('.n.look') || /Hold the seal|Wait for|Keep bagging|takes a minute|needs a few seconds/.test(h.t))) { if (same > 400) return { pid, comp, stuck: 'wait never ended: ' + h.t, steps }; continue; }
     if (!n) { if (same > 25) return { pid, comp, stuck: 'nothing glows for: ' + h.t, station: S.station, steps }; continue; }
     const waiting = n.closest('#speed') || /Hold the seal|Keep bagging|Wait for|Mask ventilate until/.test(h.t);
     if (same > (waiting ? 200 : 40)) return { pid, comp, stuck: h.t, target: n.innerText.trim() || n.tagName, steps };
