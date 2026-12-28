@@ -6,6 +6,7 @@ Free browser practice on hospital equipment, for anesthesia, nursing, respirator
 - `ventlab.html` — ICU ventilator, eight beds
 - `pumplab.html` — infusion pump, eight beds
 - `codelab.html` — monitor-defibrillator, eight cases
+- `review.html` — questions for clinicians: what each trainer needs an instructor to confirm
 - `skills.html` — ten-question drills on five tracks
 - `index.html` — landing page
 - `sim.html` — 3D operating room and case flow (`?mode=demo`, `?tour=1` open straight into a mode)

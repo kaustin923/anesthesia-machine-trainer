@@ -105,3 +105,10 @@ footer a, footer button { display: inline-block; padding: 8px 0; }
 #tracks { padding-top: 34px; scroll-margin-top: 70px; } #tracks h2 { font-size: 22px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--mut); font-weight: 600; margin-bottom: 14px; } #tracks .facts { margin-top: 26px; }
 /* tablet portrait: two tiles to a row */
 @media (min-width: 561px) and (max-width: 900px) { #tracks .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* review page: questions for clinicians */
+.doc .who { color: var(--mut); font-size: 15px; margin-top: 0; } .doc .jump { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+.qs { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; counter-reset: q; }
+.qs li { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line, #24303a); border-radius: 10px; background: rgba(255, 255, 255, .025); }
+.qs li p { margin: 0; flex: 1; min-width: 0; color: var(--txt, #e8eef2); } .qs li button { flex: none; min-height: 44px; }
+@media (max-width: 560px) { .qs li { flex-direction: column; align-items: stretch; } }
