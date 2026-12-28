@@ -273,3 +273,5 @@ sub { font-size: .72em; line-height: 0; }
 }
 @media (min-width: 900px) and (max-width: 1180px) { .tile { font-size: 12.5px; letter-spacing: -.1px; } }
 @media (min-width: 900px) and (max-width: 1010px) { .tile { font-size: 11px; letter-spacing: -.2px; } }
+/* short desktop and tablet-landscape windows: trim the spacing so the bedside fits without scrolling */
+@media (min-width: 900px) and (max-height: 790px) { #stage { padding-top: 6px; } #bed > .fine { margin-top: 2px; padding-bottom: 4px; } }

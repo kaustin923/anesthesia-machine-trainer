@@ -103,3 +103,5 @@ footer a, footer button { display: inline-block; padding: 8px 0; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } a.tile, a.tile:hover { transition: none; transform: none; } }
 .hero { padding-bottom: 0; } .hero p.lead { margin-bottom: 12px; } .hero .note { color: var(--mut); font-size: 15px; margin: 0; } .hero .note a { color: var(--acc); }
 #tracks { padding-top: 34px; scroll-margin-top: 70px; } #tracks h2 { font-size: 22px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--mut); font-weight: 600; margin-bottom: 14px; } #tracks .facts { margin-top: 26px; }
+/* tablet portrait: two tiles to a row */
+@media (min-width: 561px) and (max-width: 900px) { #tracks .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
