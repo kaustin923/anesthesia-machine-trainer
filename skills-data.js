@@ -4,7 +4,8 @@
  *
  * Teaching content. Nothing here has been clinically reviewed. Every dose, concentration and first action
  * is listed in plain tables below so a clinician can read and correct them in one place. The same goes for the
- * time-out cards and the count: every rule and every line of wording is in the tables of sections 4 and 5.
+ * time-out cards and the count: every rule and every line of wording is in the tables of sections 4 and 5. The blood gas
+ * drill keeps every number and threshold in one table (GAS) at the top of section 6.
  */
 
 // ---------------------------------------------------------------- small helpers
@@ -35,11 +36,12 @@ export const DRILLS = [
   { id: 'monitor', name: 'Read the monitor', line: 'What is wrong? First move?' },
   { id: 'timeout', name: 'Surgical time-out', line: 'One card may be wrong.' },
   { id: 'count', name: 'The count', line: 'What is missing? Then act.' },
+  { id: 'gas', name: 'Blood gas', line: 'Read the slip. Name it. Act.' },
 ];
-// Which drills a track lists, in order. A track not named here lists the three shared drills.
+// Which drills a track lists, in order. A track not named here lists the shared drills: the three it shipped with, then the blood gas.
 // The operating room nurse track has no dose math and no CO2 trace: neither is that team's job at the table,
-// so the track lists only the drills written for it, plus the monitor (with operating-room captions).
-export const SHARED_DRILLS = ['dose', 'capno', 'monitor'];
+// so the track lists only the drills written for it, plus the monitor (with operating-room captions). It has no blood gas either.
+export const SHARED_DRILLS = ['dose', 'capno', 'monitor', 'gas'];
 export const TRACK_DRILLS = { periop: ['timeout', 'count', 'monitor'] };
 export const drillsFor = track => (TRACK_DRILLS[track] || SHARED_DRILLS).map(id => DRILLS.find(d => d.id === id));
 const offers = (track, drill) => drillsFor(track).some(d => d.id === drill);
@@ -844,6 +846,250 @@ function dealRound(drill, r, n, pin) {
     const id = pin || (ok ? 'ct-ok' : deal()); if (!kits.length) kits = shuffle(r, COUNT_KITS); return makeCount(r, kits.pop(), id); });
 }
 
+// ================================================================ 6. BLOOD GAS
+// Each item is an arterial blood gas slip, one line about the patient, and one question. Teaching content, not clinically
+// reviewed. The rule taught is the standard three-step reading:
+//   1. pH below its range is an acidosis, above it an alkalosis.
+//   2. The value that moved the same way names it: PaCO2 (high = acid, low = alkaline) is respiratory,
+//      HCO3 (low = acid, high = alkaline) is metabolic.
+//   3. The other value shows compensation. Still in range: uncompensated. Moved the opposite way with the pH still out:
+//      partly compensated. pH back in range, on the side of the first disorder: fully compensated.
+// No mixed disorder is ever dealt, and no value sits on or near the end of a range, so every slip has one reading.
+//
+// GAS holds every number and threshold the drill uses. The stories, options and wording are in the tables after it.
+export const GAS = {
+  // Normal ranges, printed on the slip beside each value. Below the first number is flagged L, above the second H.
+  range: { ph: [7.35, 7.45], pco2: [35, 45], hco3: [22, 26], po2: [80, 100] },
+  // No value is dealt closer than this to either end of its range (PaO2: nor to the `low` line), so nothing turns on a boundary.
+  clear: { ph: 0.02, pco2: 3, hco3: 2, po2: 3 },
+  // Nothing outside these is ever printed.
+  limit: { ph: [6.9, 7.7], pco2: [15, 100], hco3: [8, 48], po2: [35, 500] },
+  // A fully compensated pH is in range, on its own side of this line and at least `clear.ph` away from it.
+  mid: 7.40,
+  // pH is worked out from the other two, as an analyser does, so the three always agree:
+  // pH = pk + log10(HCO3 / (sol × PaCO2)), rounded to two places.
+  hh: { pk: 6.1, sol: 0.03 },
+  // Where PaCO2 and HCO3 are drawn from (whole numbers, both ends included) and where the pH must land, for each disorder
+  // and each state of compensation. none: only the value that causes the disorder is out of range.
+  // full: kept mild, because a large disorder with a pH back in range would in life suggest a second disorder.
+  // fit: the usual size of a partial compensation, so the slip looks like a real one. The value that compensates is
+  // mul × (the value that causes the disorder) + add, give or take `tol`.
+  // safe: [PaCO2, HCO3] used if 400 draws all miss (they do not; the tests draw 2,000 rounds a track).
+  draw: {
+    normal: { pco2: [38, 42], hco3: [24, 24], ph: [7.37, 7.43], safe: [40, 24] },
+    racid: {   // respiratory acidosis: PaCO2 high
+      none: { pco2: [48, 72], hco3: [24, 24], ph: [7.13, 7.33], safe: [58, 24] },
+      part: { pco2: [55, 80], hco3: [28, 38], ph: [7.20, 7.33], fit: { mul: 0.3, add: 12, tol: 2 }, safe: [64, 31] },
+      full: { pco2: [48, 62], hco3: [28, 36], ph: [7.37, 7.38], safe: [57, 32] },
+    },
+    ralk: {    // respiratory alkalosis: PaCO2 low
+      none: { pco2: [24, 32], hco3: [24, 24], ph: [7.47, 7.63], safe: [27, 24] },
+      part: { pco2: [22, 30], hco3: [14, 20], ph: [7.47, 7.55], fit: { mul: 0.4, add: 8, tol: 2 }, safe: [26, 19] },
+      full: { pco2: [26, 32], hco3: [16, 20], ph: [7.42, 7.43], safe: [29, 18] },
+    },
+    macid: {   // metabolic acidosis: HCO3 low
+      none: { pco2: [38, 42], hco3: [10, 20], ph: [7.00, 7.33], safe: [40, 15] },
+      part: { pco2: [18, 32], hco3: [9, 16], ph: [7.00, 7.33], fit: { mul: 1.5, add: 8, tol: 2 }, safe: [26, 12] },
+      full: { pco2: [27, 32], hco3: [15, 20], ph: [7.37, 7.38], safe: [28, 16] },
+    },
+    malk: {    // metabolic alkalosis: HCO3 high. No "full" here: breathing can only hold back so far, so it is not dealt.
+      none: { pco2: [38, 42], hco3: [28, 40], ph: [7.47, 7.65], safe: [40, 34] },
+      part: { pco2: [48, 58], hco3: [34, 44], ph: [7.47, 7.60], fit: { mul: 0.7, add: 23, tol: 2 }, safe: [49, 37] },
+    },
+  },
+  // PaO2 in mmHg. Under `low` is too little on any oxygen. An oxygenation question only uses three plain cases:
+  // lowBand (too low, on room air or on oxygen), okBand (normal, on room air), highBand (far more than needed, on high oxygen).
+  // Every other slip prints an unremarkable PaO2 from okBand, so the oxygen never competes with the question asked.
+  low: 60, lowBand: [40, 57], okBand: [83, 97], highBand: [220, 480],
+  highOxygen: 0.6,   // "high oxygen" means 60% or more
+  // What the patient is breathing, as printed, with the fraction of oxygen. The two nasal figures are the usual rule of
+  // thumb (about 4% more for each L/min); they are only used for the ceiling below, never asked about.
+  oxygen: {
+    air: { text: 'Room air (21%)', fio2: 0.21 },
+    nc2: { text: 'Nasal, 2 L/min', fio2: 0.28 },
+    nc4: { text: 'Nasal, 4 L/min', fio2: 0.36 },
+    v40: { text: 'Ventilator, 40%', fio2: 0.40 },
+    v60: { text: 'Ventilator, 60%', fio2: 0.60 },
+    v80: { text: 'Ventilator, 80%', fio2: 0.80 },
+    v100: { text: 'Ventilator, 100%', fio2: 1.00 },
+  },
+  // A PaO2 can never be higher than the oxygen in the air sacs: fio2 × (pb − water) − PaCO2 ÷ rq. The slip stays `gap`
+  // under that, so a slow breather on room air is never printed with an oxygen level the lungs could not reach.
+  alveolar: { pb: 760, water: 47, rq: 0.8, gap: 5 },
+  normalShare: 0.12,   // a compensation question now and then shows a normal gas: nothing to compensate
+};
+// What is printed down the left of the slip, and the units.
+export const GAS_ROWS = [['ph', 'pH', ''], ['pco2', 'PaCO2', 'mmHg'], ['hco3', 'HCO3', 'mEq/L'], ['po2', 'PaO2', 'mmHg']];
+// The answers a slip can have.
+export const GAS_NAMES = { racid: 'Respiratory acidosis', ralk: 'Respiratory alkalosis', macid: 'Metabolic acidosis', malk: 'Metabolic alkalosis', normal: 'Normal gas' };
+export const GAS_COMPS = { none: 'Uncompensated', part: 'Partly compensated', full: 'Fully compensated', normal: 'Normal gas' };
+export const GAS_OXY = { low: 'Too low: needs more oxygen', ok: 'Normal: no change', high: 'High: turn the oxygen down' };
+// First steps, ventilator changes and causes. `makes`: the disorder a cause produces; a cause is only ever offered as a
+// wrong option beside a slip that shows a different disorder, so two true causes never sit side by side.
+export const GAS_ACTS = {
+  // at the bedside
+  support: { text: 'Support the breathing' }, calm: { text: 'Slow breaths, find cause' },
+  faster: { text: 'Coach faster breathing' }, bicarb: { text: 'Give sodium bicarbonate' }, sedate: { text: 'Give a sedative' }, insulin: { text: 'Give insulin' }, diuretic: { text: 'Give a diuretic' },
+  // at the ventilator
+  mvUp: { text: 'Raise the rate' }, mvDown: { text: 'Lower the rate' }, keep: { text: 'No change needed' }, o2up: { text: 'Raise the oxygen' },
+  // causes
+  stomach: { text: 'Loss of stomach acid', makes: 'malk' }, ketones: { text: 'Acid build-up from diabetes', makes: 'macid' }, stool: { text: 'Bicarbonate lost in stool', makes: 'macid' },
+  kidney: { text: 'Kidneys not clearing acid', makes: 'macid' }, overbreathe: { text: 'Anxious over-breathing', makes: 'ralk' }, slowbreath: { text: 'Breathing too slowly', makes: 'racid' },
+};
+// The question kinds. id: what &show= pins and what drillOfPattern knows. cue: the practice hint (ten words or fewer).
+export const GAS_KINDS = [
+  { id: 'gas-name', kind: 'name', title: 'Name the disorder', tag: 'Name it', ask: 'What does this gas show?', cue: 'pH first. Then find the value that moved with it.' },
+  { id: 'gas-comp', kind: 'comp', title: 'Compensated or not', tag: 'Compensation', ask: 'Compensated or not?', cue: 'Is the other value still normal? Is the pH?' },
+  { id: 'gas-oxy', kind: 'oxy', title: 'Oxygenation', tag: 'Oxygen', ask: 'Is the PaO2 right for the oxygen?', cue: 'Read the PaO2 against the oxygen they are on.' },
+  { id: 'gas-step', kind: 'step', title: 'First thing to do', tag: 'First step', ask: 'First thing to do?', cue: 'Name the disorder first. Then read the patient line.' },
+  { id: 'gas-vent', kind: 'vent', title: 'Ventilator change', tag: 'Ventilator', ask: 'First ventilator change?', cue: 'Name the disorder first. Then read the patient line.' },
+  { id: 'gas-cause', kind: 'cause', title: 'Likely cause', tag: 'Cause', ask: 'Most likely cause?', cue: 'Name the disorder first. Then read the patient line.' },
+];
+// The question kinds in a round of ten, by track. Respiratory and anesthesia get the ventilator changes; nursing and
+// emergency lean on naming the disorder and the first step at the bedside, and are never asked to change a ventilator.
+export const GAS_MIX = {
+  anesthesia: ['name', 'name', 'comp', 'comp', 'oxy', 'oxy', 'vent', 'vent', 'step', 'cause'],
+  respiratory: ['name', 'name', 'comp', 'comp', 'oxy', 'oxy', 'vent', 'vent', 'vent', 'step'],
+  nursing: ['name', 'name', 'name', 'name', 'step', 'step', 'step', 'comp', 'oxy', 'cause'],
+  emergency: ['name', 'name', 'name', 'name', 'step', 'step', 'step', 'oxy', 'oxy', 'comp'],
+};
+// The patients. line: the one line about the patient. dis: what the slip shows. comp: the states of compensation the story fits
+// (a story about days or years never gets an uncompensated slip, and a sudden one never a compensated slip).
+// o2: what they can be breathing, first choice first: the first one that can give the PaO2 to be printed is used (an oxygenation
+// question picks any of them). use: the question kinds the story can carry. oxy: the PaO2 case, for an oxygenation question.
+// act / wrong / why: the right option, the wrong ones on offer, and the line shown after the answer in Guided.
+// Rule for `wrong`: nothing offered may be defensible for that patient. So a slow breather is never offered an opioid
+// reversal drug or "coach them to breathe" as wrong, an anxious one is never offered a sedative as wrong, a ventilator item
+// never offers a change of breath size (some schools change that first), and a cause is never offered beside another
+// cause of the same disorder.
+const G_VENT = 'On a ventilator after surgery, sedated';
+export const GAS_CASES = [
+  // respiratory acidosis
+  { id: 'opioid', dis: 'racid', comp: ['none'], o2: ['nc2'], use: ['name', 'comp', 'step'], line: 'After an opioid: sleepy, slow shallow breaths',
+    act: 'support', wrong: ['calm', 'bicarb', 'sedate', 'insulin'], why: 'CO2 is high because the breathing is too slow.' },
+  { id: 'sedated', dis: 'racid', comp: ['none'], o2: ['nc2'], use: ['name', 'comp', 'step'], line: 'After sedation: hard to wake, shallow breaths',
+    act: 'support', wrong: ['calm', 'bicarb', 'sedate', 'insulin'], why: 'CO2 is high because the breathing is too shallow.' },
+  { id: 'copd', dis: 'racid', comp: ['part', 'full'], o2: ['nc2'], use: ['name', 'comp'], line: 'Long-term lung disease (COPD), feels as usual' },
+  { id: 'ventlow', dis: 'racid', comp: ['none'], o2: ['v40'], use: ['name', 'comp', 'vent'], line: G_VENT,
+    act: 'mvUp', wrong: ['mvDown', 'keep', 'bicarb', 'o2up'], why: 'CO2 is high: more breaths a minute will clear it.' },
+  // respiratory alkalosis
+  { id: 'anxious', dis: 'ralk', comp: ['none'], o2: ['air'], use: ['name', 'comp', 'step', 'oxy'], oxy: 'ok', line: 'Anxious, breathing fast, fingers tingling',
+    act: 'calm', wrong: ['faster', 'bicarb', 'insulin', 'diuretic'], why: 'Fast breathing blows off CO2. Slow it, then look for why.' },
+  { id: 'panic', dis: 'ralk', comp: ['none'], o2: ['air'], use: ['name', 'comp', 'step'], line: 'Frightened, breathing very fast, feels dizzy',
+    act: 'calm', wrong: ['faster', 'bicarb', 'insulin', 'diuretic'], why: 'Fast breathing blows off CO2. Slow it, then look for why.' },
+  { id: 'fever', dis: 'ralk', comp: ['part'], o2: ['air'], use: ['name', 'comp'], line: 'Fever, breathing fast for three days' },
+  { id: 'pregnant', dis: 'ralk', comp: ['full'], o2: ['air'], use: ['comp'], line: 'Late pregnancy, feels well' },
+  { id: 'venthigh', dis: 'ralk', comp: ['none'], o2: ['v40'], use: ['name', 'comp', 'vent'], line: G_VENT,
+    act: 'mvDown', wrong: ['mvUp', 'keep', 'bicarb', 'o2up'], why: 'CO2 is low: fewer breaths a minute will let it rise.' },
+  // metabolic acidosis
+  { id: 'dka', dis: 'macid', comp: ['part'], o2: ['air'], use: ['name', 'comp', 'cause'], line: 'Diabetic, very high sugar, deep fast breaths',
+    act: 'ketones', wrong: ['stomach', 'overbreathe', 'slowbreath'], why: 'Without insulin the body makes acids. The fast breathing is compensation.' },
+  { id: 'diarrhea', dis: 'macid', comp: ['none', 'part'], o2: ['air'], use: ['name', 'comp', 'cause'], line: 'Severe diarrhea for four days',
+    act: 'stool', wrong: ['stomach', 'overbreathe', 'slowbreath'], why: 'Diarrhea carries bicarbonate out, so acid is left behind.' },
+  { id: 'dialysis', dis: 'macid', comp: ['none', 'part'], o2: ['air'], use: ['name', 'comp', 'cause'], line: 'Kidney failure, missed dialysis twice',
+    act: 'kidney', wrong: ['stomach', 'overbreathe', 'slowbreath'], why: 'Failing kidneys cannot clear the acid the body makes each day.' },
+  { id: 'ckd', dis: 'macid', comp: ['full'], o2: ['air'], use: ['comp'], line: 'Long-term kidney disease, feels as usual' },
+  // metabolic alkalosis
+  { id: 'vomit', dis: 'malk', comp: ['none', 'part'], o2: ['air', 'nc2'], use: ['name', 'comp', 'cause'], line: 'Vomiting for three days',
+    act: 'stomach', wrong: ['ketones', 'stool', 'kidney', 'overbreathe', 'slowbreath'], why: 'Stomach acid is lost, so the blood turns alkaline.' },
+  { id: 'suction', dis: 'malk', comp: ['none', 'part'], o2: ['air', 'nc2'], use: ['name', 'comp', 'cause'], line: 'Stomach tube on suction for four days',
+    act: 'stomach', wrong: ['ketones', 'stool', 'kidney', 'overbreathe', 'slowbreath'], why: 'Stomach acid is lost, so the blood turns alkaline.' },
+  // normal
+  { id: 'well', dis: 'normal', o2: ['air'], use: ['name', 'comp', 'oxy'], oxy: 'ok', line: 'Before planned surgery, feels well' },
+  { id: 'rest', dis: 'normal', o2: ['air'], use: ['name', 'comp', 'oxy'], oxy: 'ok', line: 'Routine check, comfortable at rest' },
+  { id: 'ventok', dis: 'normal', o2: ['v40'], use: ['name', 'comp', 'vent'], line: G_VENT,
+    act: 'keep', wrong: ['mvUp', 'mvDown', 'bicarb', 'o2up'], why: 'Every value is in range: leave the settings alone.' },
+  // oxygenation only
+  { id: 'chest', dis: 'ralk', comp: ['none'], o2: ['air'], use: ['oxy'], oxy: 'low', line: 'Chest infection, breathless, lips look blue' },
+  { id: 'chesto2', dis: 'ralk', comp: ['none'], o2: ['nc2', 'nc4'], use: ['oxy'], oxy: 'low', line: 'Chest infection, on oxygen, still breathless' },
+  { id: 'ventwet', dis: 'normal', o2: ['v60'], use: ['oxy'], oxy: 'low', line: 'On a ventilator, infection in both lungs' },
+  { id: 'ventrich', dis: 'normal', o2: ['v60', 'v80', 'v100'], use: ['oxy'], oxy: 'high', line: 'On a ventilator, just back from surgery' },
+];
+// The line shown after the answer in Guided: the rule, in one sentence of about 14 words at most.
+export const GAS_WHY = {
+  name: { racid: 'pH low, CO2 high: the lungs are the cause.', ralk: 'pH high, CO2 low: the lungs are the cause.', macid: 'pH low, HCO3 low: the cause is metabolic, not the lungs.', malk: 'pH high, HCO3 high: the cause is metabolic, not the lungs.', normal: 'pH, CO2 and HCO3 all sit inside their ranges.' },
+  // a name question on a partly compensated slip: both values have moved, and only one moved the way the pH did
+  both: { racid: 'pH low, CO2 high: the lungs. HCO3 rose only to compensate.', ralk: 'pH high, CO2 low: the lungs. HCO3 fell only to compensate.', macid: 'pH low, HCO3 low: metabolic. CO2 fell only to compensate.', malk: 'pH high, HCO3 high: metabolic. CO2 rose only to compensate.' },
+  comp: { none: 'One value explains the pH. The other is still normal.', part: 'The other value has moved to help, but the pH is still off.', full: 'Both values are off, yet the pH is back in range.', normal: 'All three values are in range: nothing to compensate.' },
+  oxy: { low: `PaO2 under ${GAS.low} is too low, whatever oxygen is running.`, ok: `PaO2 of ${GAS.range.po2[0]} to ${GAS.range.po2[1]} on room air is normal.`, high: `PaO2 far above ${GAS.range.po2[1]} on high oxygen: turn it down.` },
+};
+// A few words on each value, shown once a round in Guided the first time a question turns on it.
+export const GAS_GLOSS = { pco2: 'PaCO2: carbon dioxide. Breathing sets it.', hco3: 'HCO3: bicarbonate. The kidneys set it.', po2: 'PaO2: oxygen in the blood.' };
+const G_OXY_TAG = { low: 'too low', ok: 'normal on room air', high: 'more than needed' };   // for the saved label
+
+export const gasPh = (pco2, hco3) => Math.round((GAS.hh.pk + Math.log10(hco3 / (GAS.hh.sol * pco2))) * 100) / 100;
+export const gasFlag = (key, v) => v < GAS.range[key][0] ? 'L' : v > GAS.range[key][1] ? 'H' : '';
+// The highest PaO2 the slip may print for someone breathing this oxygen with this PaCO2.
+export const gasCeiling = (o2, pco2) => { const a = GAS.alveolar; return Math.floor(GAS.oxygen[o2].fio2 * (a.pb - a.water) - pco2 / a.rq - a.gap); };
+// Inside the limits, and clear of both ends of the normal range (and, for PaO2, of the `low` line).
+export const gasClear = (key, v) => v >= GAS.limit[key][0] && v <= GAS.limit[key][1] && GAS.range[key].concat(key === 'po2' ? [GAS.low] : []).every(b => Math.abs(v - b) >= GAS.clear[key] - 1e-9);
+function gasAcidBase(r, dis, comp) {
+  const w = dis === 'normal' ? GAS.draw.normal : GAS.draw[dis][comp], resp = dis === 'racid' || dis === 'ralk', inside = (v, b) => v >= b[0] - 1e-9 && v <= b[1] + 1e-9;
+  for (let i = 0; i < 400; i++) {
+    let pco2 = int(r, w.pco2[0], w.pco2[1]), hco3 = int(r, w.hco3[0], w.hco3[1]);
+    if (w.fit) { const other = Math.round(w.fit.mul * (resp ? pco2 : hco3) + w.fit.add) + int(r, -w.fit.tol, w.fit.tol); if (resp) hco3 = other; else pco2 = other; }
+    const ph = gasPh(pco2, hco3);
+    if (inside(pco2, w.pco2) && inside(hco3, w.hco3) && inside(ph, w.ph) && gasClear('pco2', pco2) && gasClear('hco3', hco3) && gasClear('ph', ph) && (comp !== 'full' || Math.abs(ph - GAS.mid) >= GAS.clear.ph - 1e-9)) return { pco2, hco3, ph };
+  }
+  return { pco2: w.safe[0], hco3: w.safe[1], ph: gasPh(w.safe[0], w.safe[1]) };
+}
+function gasOxygen(r, c, pco2, kind) {
+  const ask = kind === 'oxy', band = !ask ? GAS.okBand : c.oxy === 'low' ? GAS.lowBand : c.oxy === 'high' ? GAS.highBand : GAS.okBand, list = (ask ? shuffle(r, c.o2) : c.o2).filter(k => !(ask && c.oxy === 'high') || GAS.oxygen[k].fio2 >= GAS.highOxygen);
+  for (const o2 of list) { const hi = Math.min(band[1], gasCeiling(o2, pco2)); if (hi >= band[0] && gasClear('po2', band[0]) && gasClear('po2', hi)) return { o2, po2: int(r, band[0], hi) }; }
+  return { o2: list[list.length - 1], po2: band[0] };
+}
+const gasKind = k => GAS_KINDS.find(x => x.kind === k || x.id === k);
+const gasCases = (kind, f) => GAS_CASES.filter(c => c.use.includes(kind) && (!f || f(c)));
+const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
+// One item. kind: a GAS_KINDS kind. c: the patient. comp: the state of compensation (one the patient's story fits).
+function gasItem(r, track, kind, c, comp) {
+  const K = gasKind(kind), ab = gasAcidBase(r, c.dis, comp), ox = gasOxygen(r, c, ab.pco2, kind), v = { ph: ab.ph, pco2: ab.pco2, hco3: ab.hco3, po2: ox.po2 };
+  const rows = GAS_ROWS.map(([key, label, unit]) => { const b = GAS.range[key], two = key === 'ph';
+    return { key, label, unit, value: two ? v[key].toFixed(2) : String(v[key]), flag: gasFlag(key, v[key]), range: two ? b[0].toFixed(2) + '–' + b[1].toFixed(2) : b[0] + '–' + b[1] }; });
+  const state = c.dis === 'normal' ? 'normal' : comp;
+  let opts, why, tag, gloss = ['pco2', 'hco3'];
+  if (kind === 'name') { opts = options(r, c.dis, Object.keys(GAS_NAMES), k => GAS_NAMES[k]); why = (comp === 'part' ? GAS_WHY.both : GAS_WHY.name)[c.dis]; tag = lower(GAS_NAMES[c.dis]); }
+  else if (kind === 'comp') { opts = options(r, state, Object.keys(GAS_COMPS), k => GAS_COMPS[k]); why = GAS_WHY.comp[state]; tag = lower(GAS_COMPS[state]); }
+  else if (kind === 'oxy') { opts = options(r, c.oxy, Object.keys(GAS_OXY), k => GAS_OXY[k], 3); why = GAS_WHY.oxy[c.oxy]; tag = G_OXY_TAG[c.oxy]; gloss = ['po2']; }
+  else { opts = options(r, c.act, c.wrong, k => GAS_ACTS[k].text); why = c.why; tag = lower(GAS_ACTS[c.act].text); }
+  const right = opts.find(o => o.correct).text, on = GAS.oxygen[ox.o2].text;
+  return { kind: 'gas', id: K.id, q: kind, track, case: c.id, dis: c.dis, comp: state, oxy: kind === 'oxy' ? c.oxy : null, ph: v.ph, pco2: v.pco2, hco3: v.hco3, po2: v.po2, o2: ox.o2,
+    slip: { no: String(int(r, 10000, 99999)), time: two(int(r, 0, 23)) + ':' + two(int(r, 0, 59)), rows, on },
+    story: c.line, ask: K.ask, options: opts, right, why, cue: K.cue, gloss, title: K.title, name: K.tag + ': ' + tag,
+    read: `pH ${rows[0].value} · PaCO2 ${v.pco2} · HCO3 ${v.hco3} · PaO2 ${v.po2} · ${on}`, pts: 1 };
+}
+// The states a name question may show: never a fully compensated slip, where the pH itself is in range.
+const G_NAME_COMPS = ['none', 'none', 'part'];
+// One item on its own (a round deals from decks instead, so it does not repeat itself). kind: a GAS_KINDS kind or id;
+// left out, one the track's mix holds. A ventilator change asked of a track that has none becomes a first step.
+export function genGas(track, r, kind, want) {
+  const mix = GAS_MIX[track] || GAS_MIX.anesthesia, K = gasKind(kind); let k = K ? K.kind : pick(r, mix), comp = null;
+  if (k === 'vent' && !mix.includes('vent')) k = 'step';
+  let pool = gasCases(k);
+  if (k === 'name') { const dis = GAS_NAMES[want] ? want : pick(r, Object.keys(GAS_NAMES)); pool = pool.filter(c => c.dis === dis && (dis === 'normal' || c.comp.some(x => x !== 'full'))); }
+  else if (k === 'comp') { comp = GAS_COMPS[want] ? want : r() < GAS.normalShare ? 'normal' : pick(r, ['none', 'part', 'full']); pool = pool.filter(c => comp === 'normal' ? c.dis === 'normal' : c.dis !== 'normal' && c.comp.includes(comp)); }
+  else if (k === 'oxy') { const ox = GAS_OXY[want] ? want : pick(r, Object.keys(GAS_OXY)); pool = pool.filter(c => c.oxy === ox); }
+  else if (pool.some(c => c.id === want)) pool = pool.filter(c => c.id === want);
+  const c = pick(r, pool);
+  if (c.dis === 'normal') comp = null; else if (k !== 'comp') comp = pick(r, k === 'name' ? G_NAME_COMPS.filter(x => c.comp.includes(x)) : c.comp);
+  return gasItem(r, track, k, c, comp);
+}
+// A round: the track's mix, shuffled. Answers and patients are dealt from shuffled decks, so the names asked for in a
+// round are all different, and so are the first steps, until a deck runs out. pin: a GAS_KINDS id, to fill the round with it.
+function dealGas(track, r, n, pin) {
+  const mix = GAS_MIX[track] || GAS_MIX.anesthesia, decks = {}, out = []; let kinds = [];
+  const deal = (key, cards) => { if (!decks[key] || !decks[key].length) decks[key] = shuffle(r, cards); return decks[key].pop(); };
+  for (let i = 0; i < n; i++) {
+    if (!kinds.length) kinds = shuffle(r, mix);
+    let k = pin ? gasKind(pin).kind : kinds.pop(); if (k === 'vent' && !mix.includes('vent')) k = 'step';
+    const want = k === 'name' ? deal(k, Object.keys(GAS_NAMES)) : k === 'comp' ? (r() < GAS.normalShare ? 'normal' : deal(k, ['none', 'part', 'full'])) : k === 'oxy' ? deal(k, Object.keys(GAS_OXY)) : deal(k, gasCases(k).map(c => c.id));
+    out.push(genGas(track, r, k, want));
+  }
+  return out;
+}
+// One of the options is right. k: the place of the option tapped.
+export const checkGas = (item, k) => Number.isInteger(k) && !!item.options[k] && item.options[k].correct === true;
+
 // ================================================================ rounds and questions
 function options(r, right, near, text, n = 4) {
   const seen = new Set([text(right)]), opts = [{ id: right, text: text(right), correct: true }];
@@ -861,6 +1107,7 @@ export function genRound(drill, track, seed, opts = {}) {
   if (!TRACKS.some(t => t.id === track)) track = 'anesthesia';
   track = trackForDrill(drill, track);   // a drill asked for on a track that does not list it is played on one that does
   if (drill === 'timeout' || drill === 'count') { const ids = drill === 'timeout' ? TIMEOUT.map(t => t.id).concat('to-ok') : COUNT_STAGES.map(t => t.id).concat('ct-ok'); return dealRound(drill, r, n, ids.includes(opts.pin) ? opts.pin : null).map(it => Object.assign(it, { track })); }
+  if (drill === 'gas') return dealGas(track, r, n, GAS_KINDS.some(k => k.id === opts.pin) ? opts.pin : null).map(it => Object.assign(it, { track }));
   if (drill === 'dose') {
     const out = []; let fams = [];
     for (let i = 0; i < n; i++) { if (!fams.length) fams = shuffle(r, DOSE_FAMILIES[track]); out.push(genDose(track, r, opts.pin && GEN[opts.pin] ? opts.pin : fams.pop())); }
@@ -870,5 +1117,5 @@ export function genRound(drill, track, seed, opts = {}) {
   let ids = shuffle(r, set.map(x => x.id)); while (ids.length < n) ids = ids.concat(shuffle(r, set.map(x => x.id)));
   return ids.slice(0, n).map(id => buildQuestion(drill, pin || id, track, r));
 }
-export const drillOfPattern = id => CAPNO.some(x => x.id === id) ? 'capno' : MONITOR.some(x => x.id === id) ? 'monitor' : GEN[id] ? 'dose' : id === 'to-ok' || TIMEOUT.some(x => x.id === id) ? 'timeout' : id === 'ct-ok' || COUNT_STAGES.some(x => x.id === id) ? 'count' : null;
+export const drillOfPattern = id => CAPNO.some(x => x.id === id) ? 'capno' : MONITOR.some(x => x.id === id) ? 'monitor' : GEN[id] ? 'dose' : id === 'to-ok' || TIMEOUT.some(x => x.id === id) ? 'timeout' : id === 'ct-ok' || COUNT_STAGES.some(x => x.id === id) ? 'count' : GAS_KINDS.some(x => x.id === id) ? 'gas' : null;
 export const trackOfFamily = fam => Object.keys(DOSE_FAMILIES).find(t => DOSE_FAMILIES[t].includes(fam)) || null;

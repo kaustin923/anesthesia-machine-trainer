@@ -1,7 +1,7 @@
 // Skill Checks: short drills on drawn equipment. All content and marking live in skills-data.js.
-// URL options: ?d=dose|capno|monitor|timeout|count  &mode=guided|exam  &track=anesthesia|emergency|nursing|respiratory|periop
+// URL options: ?d=dose|capno|monitor|timeout|count|gas  &mode=guided|exam  &track=anesthesia|emergency|nursing|respiratory|periop
 // A track lists only the drills written for it (D.drillsFor). A drill asked for on a track that does not list it is played on one that does.
-// For checking by eye or by script: &show=<pattern, family, fault or count-question id> pins one item, &seed=<n> fixes the round,
+// For checking by eye or by script: &show=<pattern, family, fault, count-question or blood gas question id> pins one item, &seed=<n> fixes the round,
 // &auto=1 plays the round with right answers and writes the result into the page title,
 // &miss=<n> makes the first n answers wrong, &stop=<n> stops the autoplay after n actions, &t=<seconds> moves the trace clock on.
 import * as D from './skills-data.js';
@@ -25,7 +25,7 @@ let touched = false;   // browsers refuse to vibrate before a real tap
 const buzz = p => { try { if (touched && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* no haptics */ } };
 const validTrack = t => D.TRACKS.some(x => x.id === t) ? t : null;
 const savedTrack = () => validTrack(store.get('orsim-skill-track'));   // the track the learner last picked themselves
-const DRILL_TAG = { dose: 'Dose', capno: 'CO2', monitor: 'Monitor', timeout: 'Time-out', count: 'Count' };
+const DRILL_TAG = { dose: 'Dose', capno: 'CO2', monitor: 'Monitor', timeout: 'Time-out', count: 'Count', gas: 'Blood gas' };
 const ptsOf = it => it.pts || (it.kind === 'dose' ? it.asks.length : 2);   // points an item is worth
 const padUp = it => it.kind === 'dose' || (it.kind === 'count' && S.step === 0);   // the number pad is on screen
 
@@ -63,7 +63,9 @@ function miniDose() { return `<span class="minilab"><i style="background:#f5e04a
 // The two operating room drills are pictured with small drawn cards instead of a live trace.
 function miniTimeout() { return ['LEFT', 'LEFT', 'RIGHT'].map((w, k) => `<span class="minidoc${k === 2 ? ' x' : ''}"><i></i><i></i><b>${w}</b></span>`).join(''); }
 function miniCount() { return `<span class="minisheet"><i><em>Opening</em>10</i><i><em>Added</em>5</i><i><em>Found</em>14</i></span><span class="miniq">?</span>`; }
-const MINI = { dose: miniDose, timeout: miniTimeout, count: miniCount };
+// The blood gas is pictured with a small slip: three values, two of them flagged.
+function miniGas() { return `<span class="minislip"><b>Blood gas</b>${[['pH', '7.28', 'L'], ['PaCO2', '58', 'H'], ['HCO3', '24', '']].map(x => `<i><em>${x[0]}</em>${x[1]}<u>${x[2]}</u></i>`).join('')}</span>`; }
+const MINI = { dose: miniDose, timeout: miniTimeout, count: miniCount, gas: miniGas };
 function drawHome() {
   const drills = D.drillsFor(pick.track);
   $('trackPick').className = 'seg n' + D.TRACKS.length;
@@ -71,6 +73,7 @@ function drawHome() {
   $('modePick').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === pick.mode ? 'true' : 'false'));
   $('modeLine').textContent = (D.TRACKS.find(t => t.id === pick.track).who) + '. ' + (pick.mode === 'guided' ? 'Guided shows the answer after each question.' : 'Test gives no help. Score at the end.');
   const fresh = drills.find(d => !best(d.id));
+  $('drills').className = 'drills n' + drills.length;
   $('drills').innerHTML = drills.map(d => `<button type="button" class="drill${fresh && fresh.id === d.id ? ' want' : ''}" data-drill="${d.id}">
     <span class="mini ${d.id}">${MINI[d.id] ? MINI[d.id]() : `<canvas data-mini="${d.id}"></canvas>`}</span>
     <span class="dn"><b>${esc(d.name)}</b><small>${esc(d.line)}</small></span>
@@ -112,7 +115,7 @@ function showItem() {
   $('next').hidden = true; $('next').classList.remove('want'); $('fb').className = 'fb'; $('fb').innerHTML = '';
   $('stage').className = 'stage ' + it.kind;
   S.mid = false;
-  if (it.kind === 'dose') mountDose(it); else if (it.kind === 'timeout') mountTimeout(it); else if (it.kind === 'count') mountCount(it); else mountPattern(it);
+  if (it.kind === 'dose') mountDose(it); else if (it.kind === 'timeout') mountTimeout(it); else if (it.kind === 'count') mountCount(it); else if (it.kind === 'gas') mountGas(it); else mountPattern(it);
   hud();
 }
 function closeItem(it) {
@@ -154,10 +157,11 @@ function renderStep() {
   S.locked = false;
 }
 $('keys').addEventListener('click', e => { const k = e.target.closest('[data-k]'); if (!k || !S) return; const it = S.items[S.i]; if (padUp(it)) press(k.dataset.k); else if (it.kind === 'timeout') pickCard(+k.dataset.k); else answer(+k.dataset.k); });
-// The four choices on screen: a pattern asks two questions, the count asks one after the number.
-const optsNow = it => it.kind === 'count' || S.step === 1 ? it.actions : it.labels;
+// The choices on screen: a pattern asks two questions, the count asks one after the number, a blood gas asks one.
+const optsNow = it => it.kind === 'gas' ? it.options : it.kind === 'count' || S.step === 1 ? it.actions : it.labels;
 function answer(k) {
   if (!S || S.locked || S.wait || S.done) return; const it = S.items[S.i]; if (padUp(it) || it.kind === 'timeout' || (it.kind === 'count' && held())) return;
+  if (it.kind === 'gas' && held()) return;   // one tap, one point: the same guard as the count
   const opts = optsNow(it), o = opts[k]; if (!o) return; S.locked = true;
   const right = opts.find(x => x.correct), btns = [...$('keys').children];
   it.res[S.step] = { ok: o.correct, said: o.text, right: right.text }; if (o.correct) { it.got++; S.pts++; }
@@ -165,10 +169,10 @@ function answer(k) {
   if (S.mode === 'guided') {
     flash(btns[opts.indexOf(right)], true); if (!o.correct) flash(btns[k], false); mark(o.correct);
     $('fb').className = 'fb ' + (o.correct ? 'good' : 'miss');
-    $('fb').innerHTML = `<b>${esc(right.text)}.</b> ${esc(it.kind === 'count' ? it.actWhy : S.step === 0 ? it.def.why : it.def.actWhy)}`;
+    $('fb').innerHTML = `<b>${esc(right.text)}.</b> ${esc(it.kind === 'gas' ? it.why : it.kind === 'count' ? it.actWhy : S.step === 0 ? it.def.why : it.def.actWhy)}`;
   } else { btns[k].classList.add('picked'); buzz(8); }
   hud();
-  if (it.kind !== 'count' && S.step === 0) later(S.mode === 'guided' ? 950 : 170, () => { S.step = 1; renderStep(); });
+  if (it.kind !== 'count' && it.kind !== 'gas' && S.step === 0) later(S.mode === 'guided' ? 950 : 170, () => { S.step = 1; renderStep(); });
   else { $('bell') && $('bell').classList.add('quiet'); closeItem(it); }
 }
 
@@ -408,6 +412,32 @@ function submitDose() {
   closeItem(it);
 }
 
+// ---------------------------------------------------------------- blood gas: a slip off the analyser, one line about the patient, one question
+// The slip is drawn from item.slip as the data file built it: value, flag and normal range for each row, then the oxygen in use.
+function slipHTML(s) {
+  const row = x => `<div class="sl-r${x.flag ? ' out' : ''}"><span>${esc(x.label)}</span><b>${esc(x.value)}</b><i${x.flag ? ` aria-label="${x.flag === 'L' ? 'low' : 'high'}"` : ''}>${esc(x.flag)}</i><em>${esc(x.range)}${x.unit ? ' ' + esc(x.unit) : ''}</em></div>`;
+  const ab = s.rows.filter(x => x.key !== 'po2'), ox = s.rows.filter(x => x.key === 'po2');
+  return `<div class="slip" role="group" aria-label="Blood gas slip"><div class="sl-h"><b>Blood gas</b><span>Arterial</span></div>
+    <div class="sl-m"><span>Sample ${esc(s.no)}</span><span>${esc(s.time)}</span><span>37.0 °C</span></div>
+    <div class="sl-c"><span>Test</span><span>Result</span><span></span><span>Normal range</span></div>
+    ${ab.map(row).join('')}<div class="sl-d"></div>${ox.map(row).join('')}
+    <div class="sl-o"><span>Oxygen given</span><b>${esc(s.on)}</b></div>
+    <div class="sl-f">L below range · H above range</div></div>`;
+}
+function mountGas(it) {
+  S.model = null; const glow = coached();
+  $('device').innerHTML = `<div class="board gasb"><div class="hd"><i class="led"></i><b>Blood gas</b><span class="grow"></span><span>Arterial sample</span></div>
+    <div class="slipbay">${slipHTML(it.slip)}</div>
+    <div class="state"><span>Patient</span><b>${esc(it.story)}</b></div></div>`;
+  $('ask').innerHTML = `<b>${esc(it.ask)}</b>`;
+  $('keys').className = 'keys n' + it.options.length;
+  $('keys').innerHTML = it.options.map((o, k) => `<button type="button" class="key${glow && o.correct ? ' want' : ''}" data-k="${k}"><kbd>${k + 1}</kbd><span>${esc(o.text)}</span></button>`).join('');
+  // Practice: the hint on the first two items, and a few words on each value the first time a question turns on it.
+  const gl = S.mode === 'guided' ? glossOnce(it.gloss.map(k => D.GAS_GLOSS[k])) : '';
+  if (glow || gl) { $('fb').className = 'fb coach'; $('fb').innerHTML = (glow ? `<b>${esc(it.cue)}</b>${S.i === 0 ? ' Tap the glowing answer.' : ''}` : '') + gl; }
+  hold();
+}
+
 // ---------------------------------------------------------------- keyboard
 document.addEventListener('keydown', e => {
   if (!S || S.done || $('play').hidden || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -431,6 +461,7 @@ function finish() {
   const row = it => it.kind === 'dose'
     ? `<li><b>${esc(it.name)}</b><span>${it.asks.map(a => esc(D.askText(a))).join(' · ')}</span><small>You typed ${it.res.map((r, k) => `<i class="${r.ok ? 'y' : 'x'}">${esc(r.said)}</i>`).join(' ')}. ${esc(it.work[it.work.length - 1])}</small></li>`
     : it.kind === 'timeout' ? `<li><b>${esc(it.name)}</b><span>${esc(it.right)}</span><small>You tapped: ${esc(it.res[0].said)}. ${esc(it.why)}</small></li>`
+    : it.kind === 'gas' ? `<li><b>${esc(it.title)}</b><span>${esc(it.right)}</span><small>${esc(it.read)}. You said: ${esc(it.res[0].said)}. ${esc(it.why)}</small></li>`
     : it.kind === 'count' ? `<li><b>${esc(it.title)}</b><span>${it.missing} unaccounted for${it.actions ? ' · ' + esc(it.res[1].right) : ''}</span><small>You typed <i class="${it.res[0].ok ? 'y' : 'x'}">${esc(it.res[0].said)}</i>.${it.res[1] && !it.res[1].ok ? ` You said: ${esc(it.res[1].said)}.` : ''} ${esc(it.work[it.work.length - 1])}</small></li>`
     : `<li><b>${esc(it.name)}</b><span>${esc(it.res[1].right)}</span><small>You said: ${it.res.filter(r => !r.ok).map(r => esc(r.said)).join(', ')}. ${esc(it.def.cue)}</small></li>`;
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
