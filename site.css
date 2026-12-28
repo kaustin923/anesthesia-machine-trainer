@@ -92,3 +92,6 @@ table.t td { padding: 8px; border-bottom: 1px solid #1c262d; vertical-align: top
 @media (max-width: 520px) { body { font-size: 16px; } .wrap { width: calc(100% - 28px); } .bar .side .hide-s { display: none; } .btn.big, button.big { width: 100%; text-align: center; } .logo { font-size: 20px; } }
 
 a.tile { color: inherit; text-decoration: none; display: block; transition: border-color .15s, transform .15s; } a.tile:hover { border-color: var(--acc); transform: translateY(-2px); }
+
+.tile .pic { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,.08); }
+@media (max-width: 560px) { #tracks .grid { grid-template-columns: 1fr; } #tracks .tile .pic { aspect-ratio: 16 / 9; } }

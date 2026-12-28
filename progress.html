@@ -29,12 +29,16 @@ const COMP = { spasm: 'Laryngospasm', cantvent: 'Cannot ventilate', eso: 'Esopha
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtT = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const day = iso => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-const VENT = { first: 'First settings', ards: 'Protect the lung', trap: 'Trapped gas', peak: 'Peak pressure alarm', plat: 'Both pressures up', low: 'Low pressure alarm', gas: 'Blood gas', wean: 'Ready to wean?' }, SKILL = { dose: 'Dose math', capno: 'Read the CO2 trace', monitor: 'Read the monitor' };
+const VENT = { first: 'First settings', ards: 'Protect the lung', trap: 'Trapped gas', peak: 'Peak pressure alarm', plat: 'Both pressures up', low: 'Low pressure alarm', gas: 'Blood gas', wean: 'Ready to wean?' }, SKILL = { dose: 'Dose math', capno: 'Read the CO2 trace', monitor: 'Read the monitor', timeout: 'Surgical time-out', count: 'The count' },
+  TRACK = { anesthesia: 'Anesthesia', emergency: 'Emergency', nursing: 'Nursing', respiratory: 'Respiratory', periop: 'OR nurse' },
+  PUMP = { first: 'First infusion', piggy: 'Piggyback', dose: 'Weight-based drip', occl: 'Downstream occlusion', air: 'Air in line', bag: 'End of the bag', titrate: 'Rate change', stop: 'Stop and think' };
 const kind = a => String(a.patient || '').split(':').length > 1 ? String(a.patient).split(':')[0] : 'case';
 const scen = a => { const id = String(a.patient || '').split(':')[1], k = kind(a);
   if (k === 'vent') return 'Vent Lab · ' + (VENT[id] || id) + (a.comp && a.comp !== 'none' ? ' (' + a.comp + ')' : '');
   if (k === 'long') return (PT[id] || id) + ' · long case' + (a.comp && COMP[a.comp] ? ' + ' + COMP[a.comp].toLowerCase() : '') + (a.fault ? ' + machine fault' : '');
-  if (k === 'skill') return 'Skill check · ' + (SKILL[id] || id) + (a.comp && a.comp !== 'none' ? ' · ' + a.comp : '');
+  if (k === 'pump') return 'Pump Lab · ' + (PUMP[id] || id) + (a.comp && a.comp !== 'none' ? ' (' + a.comp + ')' : '');
+  if (k === 'code') return 'Code Lab · ' + id + (a.comp && a.comp !== 'none' ? ' (' + a.comp + ')' : '');
+  if (k === 'skill') return 'Skill check · ' + (SKILL[id] || id) + (a.comp && a.comp !== 'none' ? ' · ' + (TRACK[a.comp] || a.comp) : '');
   return (PT[a.patient] || a.patient) + (a.comp && COMP[a.comp] ? ' + ' + COMP[a.comp].toLowerCase() : '') + (a.fault ? ' + machine fault' : ''); };
 const body = document.getElementById('body');
 PF.mountChip(document.getElementById('acct'), { noProgress: true, pitch: 'You are looking at scores saved on this device. Make a free account to keep them everywhere.' });
@@ -55,7 +59,7 @@ async function draw() {
     <div class="panel"><h2>Best score by scenario</h2><div class="scroll"><table class="t"><tr><th>Scenario</th><th>Runs</th><th>Best</th><th>Best in exam</th></tr>${Object.entries(sc).sort((a, b) => a[0].localeCompare(b[0])).map(([k, s]) => `<tr><td>${esc(k)}</td><td class="n">${s.runs}</td><td class="n"><span class="pill ${s.letter}">${s.letter}</span> ${s.best}%</td><td class="n">${s.bestExam == null ? '—' : s.bestExam + '%'}</td></tr>`).join('')}</table></div>
     <p style="color:var(--mut);font-size:15px;margin:10px 0 0">${exam.length ? exam.length + ' in exam mode.' : 'No exam-mode runs yet. Exam mode gives no hints.'}</p></div>
   </div>
-  <div class="panel" style="margin-top:16px"><h2>Every case</h2><div class="scroll"><table class="t"><tr><th>When</th><th>Scenario</th><th>Mode</th><th>Grade</th><th>Lowest SpO2</th><th>Case time</th></tr>${rows.slice(0, 100).map(r => `<tr><td class="n">${day(r.created_at)}</td><td>${esc(scen(r))}</td><td>${r.mode === 'exam' ? 'Exam' : 'Guided'}</td><td class="n"><span class="pill ${esc(r.letter)}">${esc(r.letter)}</span> ${r.pct}%</td><td class="n">${r.min_spo2 == null || kind(r) === 'skill' ? '—' : r.min_spo2 + '%'}</td><td class="n">${fmtT(r.case_seconds)}</td></tr>`).join('')}</table></div>
+  <div class="panel" style="margin-top:16px"><h2>Every case</h2><div class="scroll"><table class="t"><tr><th>When</th><th>Scenario</th><th>Mode</th><th>Grade</th><th>Lowest SpO2</th><th>Case time</th></tr>${rows.slice(0, 100).map(r => `<tr><td class="n">${day(r.created_at)}</td><td>${esc(scen(r))}</td><td>${r.mode === 'exam' ? 'Exam' : 'Guided'}</td><td class="n"><span class="pill ${esc(r.letter)}">${esc(r.letter)}</span> ${r.pct}%</td><td class="n">${r.min_spo2 == null || ['skill', 'pump'].includes(kind(r)) ? '—' : r.min_spo2 + '%'}</td><td class="n">${fmtT(r.case_seconds)}</td></tr>`).join('')}</table></div>
   <p style="color:var(--mut);font-size:15px;margin:10px 0 0">${where === 'account' ? 'Saved to your account.' : 'Saved on this device only.'}${n > 100 ? ' Showing the latest 100.' : ''}</p></div>`;
 }
 let first = true; PF.onAuth(() => { draw(); first = false; });
