@@ -323,6 +323,7 @@ function act(name, ...args) { if (!S || S.over || S.busy) return; if (S.laryng &
 // Chart and drugs are documents, so they open as a sheet. The patient and the airway cart are worked on directly in the room.
 const STN = { chart: 'Chart', patient: 'Patient', drugs: 'Drug cart', airway: 'Airway cart', machine: 'Anesthesia machine' }, SHEET = { chart: 1, drugs: 1 };
 function openStation(id) {
+  ui.glowRow = null;   // scroll to the glowing drug again each time the cart opens
   if (!S || S.laryng) return; closeMore(); if (S.hold && id !== 'airway') putBack();
   if (id === 'machine') { ui.back = S.station === 'patient' ? 'patient' : null; closePanel(); S.station = 'machine'; if (room) room.flyTo('machine'); return openMachine(); }
   if (S.station === id && !SHEET[id]) { S.station = null; closePanel(); if (room) room.flyTo(null); return; }      // tapping the station you are at steps back to the room
@@ -383,7 +384,7 @@ function glow(h, atM) {
     else if (S.hold) add(q('#tray button.act, #tray button.hold'));
     else if (h.st && h.st !== S.station) { add(q(`#dock button[data-st="${h.st}"]`)); add(labels[h.st]); }
     else if (S.station === 'drugs') { const t = h.t.toLowerCase(), k = Object.keys(DRUGS).filter(k => t.includes(DRUGS[k].name.toLowerCase().split(' ')[0])).sort((x, y) => t.indexOf(DRUGS[x].name.toLowerCase().split(' ')[0]) - t.indexOf(DRUGS[y].name.toLowerCase().split(' ')[0]))[0], row = k && q(`#panelBody .drug[data-d="${k}"]`);
-      if (row) { const inp = row.querySelector('input'); add(inp.value ? row.querySelector('button') : inp); if (ui.glowRow !== k + ui.hintKey) { ui.glowRow = k + ui.hintKey; row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } } }
+      if (row) { const inp = row.querySelector('input'); add(inp.value ? row.querySelector('button') : inp); if (ui.glowRow !== k + ui.hintKey && document.activeElement.tagName !== 'INPUT') { ui.glowRow = k + ui.hintKey; const pb = $('panelBody'); pb.scrollTop += row.getBoundingClientRect().top - pb.getBoundingClientRect().top - (pb.clientHeight - row.offsetHeight) / 2; } } }
     else if (S.station === 'patient') { const m = $('more');
       if (m) add(m.querySelector(`[data-a="${/tube out/.test(h.t) ? 'extubate' : /cricoid/.test(h.t) ? 'cricoid' : /jaw thrust/.test(h.t) ? 'larson' : /supraglottic/.test(h.t) ? 'lma' : h.spot}"]`));
       else { const b = h.spot && q(`#tray [data-k="${h.spot}"]`); if (b) add(b); else if (!q('.spot.next') && h.v && h.v !== S.pview) add(q('#tray [data-k="view"]')); } }
@@ -673,13 +674,14 @@ function hint() {
 const hud = (() => {
   const cv = $('hudwave'), g = cv.getContext('2d'), N = 420, buf = { ecg: new Float32Array(N), pleth: new Float32Array(N), co2: new Float32Array(N) }; let col = 0, colF = 0, ph = 0, last = -1, beepAt = 0;
   const gs = (x, m, s) => Math.exp(-Math.pow((x - m) / s, 2));
-  function reset() { for (const k in buf) buf[k].fill(0); col = 0; colF = 0; }
+  function reset() { for (const k in buf) buf[k].fill(0); col = 0; colF = 0; last = -1; }
   function record(dt) {
     const m = S.mon; ph = (ph + dt * sim.hr / 60) % 1;
     const ecg = !m.ecg ? 0 : sim.arrested ? (Math.random() - 0.5) * 0.25 : 0.1 * gs(ph, 0.18, 0.025) - 0.12 * gs(ph, 0.28, 0.008) + gs(ph, 0.3, 0.011) - 0.22 * gs(ph, 0.325, 0.009) + 0.26 * gs(ph, 0.55, 0.05);
     const amp = clamp((S.pt.map - 30) / 60, 0.12, 1), pl = !m.probe || sim.arrested ? 0 : amp * (gs(ph, 0.5, 0.09) + 0.42 * gs(ph, 0.72, 0.1));
     colF += dt / 7 * N; const c = Math.floor(colF) % N;
-    if (c !== last) { buf.ecg[c] = ecg; buf.pleth[c] = pl; buf.co2[c] = sim.standby ? 0 : sim.co2Y * 713; last = c; col = c; } else if (Math.abs(ecg) > Math.abs(buf.ecg[c])) buf.ecg[c] = ecg;
+    if (c !== last) { const co2 = sim.standby ? 0 : sim.co2Y * 713; let x = last < 0 || (c - last + N) % N > 8 ? c : (last + 1) % N;   // a step can cross more than one column: fill them all, or stale ones show as a comb
+      for (;;) { buf.ecg[x] = ecg; buf.pleth[x] = pl; buf.co2[x] = co2; if (x === c) break; x = (x + 1) % N; } last = c; col = c; } else if (Math.abs(ecg) > Math.abs(buf.ecg[c])) buf.ecg[c] = ecg;
     if (m.probe && ph < 0.02 && !sim.arrested && S.mode !== 'demo') { const now = performance.now(); if (now - beepAt > 250) { beepAt = now; sfx.beep(330 + Math.max(0, sim.spo2 - 70) * 18); } }
   }
   const set = (id, v) => { const n = $(id); if (n.textContent !== v) n.textContent = v; };
