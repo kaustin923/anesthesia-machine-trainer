@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="img/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="img/icon-180.png"><link rel="manifest" href="site.webmanifest"><meta name="theme-color" content="#0b1014">
+<title>Vent Lab · OR Sim</title>
+<meta name="description" content="Stand at an ICU ventilator. Set it for the patient, read the waveforms, answer the alarms, and get graded. For respiratory therapy students, ICU nurses and residents.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ventlab.css">
+</head>
+<body>
+
+<!-- ============================ ward board: pick a bed ============================ -->
+<section id="start">
+  <header class="wardbar">
+    <a class="home" href="index.html" aria-label="Back to OR Sim"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 1 2 8l6 7"/></svg>OR Sim</a>
+    <h1>Vent Lab</h1>
+    <div class="modesw" role="group" aria-label="How to play">
+      <button type="button" data-mode="guided" aria-pressed="true">Guided</button>
+      <button type="button" data-mode="exam" aria-pressed="false">Test</button>
+    </div>
+  </header>
+  <p class="wardsub" id="modeLine">Follow the glow.</p>
+  <ol id="beds" class="board"></ol>
+  <div id="acct"></div>
+  <p class="fine">The clock is compressed. A two-minute wait here stands for 20 to 30 minutes at the bedside; a breathing trial for 30 to 120.</p>
+  <p class="fine">Training aid only. Not clinically reviewed. Not for patient care.</p>
+</section>
+
+<!-- ============================ bedside ============================ -->
+<section id="bed" hidden>
+  <div id="top">
+    <header id="bar">
+      <button type="button" id="quit" class="ib" aria-label="All scenarios"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 1 2 8l6 7"/></svg></button>
+      <div id="caseName"></div>
+      <div id="clock" aria-label="Case time">00:00</div>
+      <div id="speed" role="group" aria-label="Clock speed">
+        <button type="button" data-s="1" aria-pressed="true">1x</button><button type="button" data-s="2" aria-pressed="false">2x</button><button type="button" data-s="4" aria-pressed="false" data-w="speed">4x</button>
+      </div>
+      <button type="button" id="sound" class="ib" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 22 18" aria-hidden="true"><path d="M2 6.5h3.5L10 3v12l-4.5-3.5H2z"/><path class="on" d="M13.5 6a4 4 0 0 1 0 6M16 3.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="m14 6 5 6m0-6-5 6"/></svg></button>
+    </header>
+    <div id="guide" role="status" aria-live="polite"><i aria-hidden="true"></i><span class="gt"><span id="guideText"></span><small id="guideSub" hidden></small></span></div>
+  </div>
+
+  <main id="stage">
+    <!-- ventilator -->
+    <div id="vent" class="bezel" aria-label="Ventilator">
+      <div id="lamp" aria-hidden="true"></div>
+      <div class="screen">
+        <div id="alarmbar"><span id="alarmText"></span><span id="alarmMore"></span><span id="silTag" hidden></span><span id="modeTag"></span></div>
+        <div class="scr-body">
+          <canvas id="waves" aria-label="Pressure, flow and volume waveforms"></canvas>
+          <div id="nums" aria-label="Measured values"></div>
+        </div>
+        <div id="mech" aria-label="Lung mechanics"></div>
+        <div id="keys" aria-label="Settings"></div>
+      </div>
+      <div class="hard">
+        <button type="button" class="hk" data-w="key:insphold"><i class="led"></i>Insp<br>hold</button>
+        <button type="button" class="hk" data-w="key:exphold"><i class="led"></i>Exp<br>hold</button>
+        <button type="button" class="hk o2" data-w="key:o2"><i class="led"></i>100%<br>O<sub>2</sub></button>
+        <button type="button" class="hk sil" data-w="key:silence"><i class="led"></i>Alarm<br>silence</button>
+      </div>
+      <div class="plate" aria-hidden="true"><b>VL-1</b> training ventilator</div>
+    </div>
+
+    <!-- bedside monitor, lab slip, patient -->
+    <div id="side">
+      <div id="mon" class="monitor" aria-label="Bedside monitor">
+        <div class="mc hr"><span>HR</span><b id="vHr">--</b><small>/min</small></div>
+        <div class="mc sp"><span>SpO<sub>2</sub></span><b id="vSp">--</b><small>%</small></div>
+        <div class="mc bp"><span>BP</span><b id="vBp">--</b><small id="vMap">mmHg</small></div>
+        <div class="mc co"><span>EtCO<sub>2</sub></span><b id="vEt">--</b><small>mmHg</small></div>
+      </div>
+      <div id="slip" hidden aria-live="polite"></div>
+
+      <div id="patient">
+        <div id="card"></div>
+        <div class="pt-row">
+          <div id="torso">
+            <svg viewBox="0 0 200 150" aria-hidden="true">
+              <rect x="62" y="2" width="76" height="52" rx="10" class="pillow"/>
+              <path class="skin" d="M100 8c-11 0-18 8-18 19 0 8 4 14 9 17v8c-22 3-45 9-52 22-5 9-7 40-7 76h136c0-36-2-67-7-76-7-13-30-19-52-22v-8c5-3 9-9 9-17 0-11-7-19-18-19z"/>
+              <path class="gown" d="M39 76c8-12 28-18 49-21 3 5 8 7 12 7s9-2 12-7c21 3 41 9 49 21 4 8 6 38 7 74H32c1-36 3-66 7-74z"/>
+              <g id="lungR"><path class="lung" d="M88 74c-10 0-22 12-25 30-2 14-2 26 0 34 8 3 21 1 27-4z"/></g>
+              <g id="lungL"><path class="lung" d="M112 74c10 0 22 12 25 30 2 14 2 26 0 34-8 3-21 1-27-4z"/></g>
+              <path class="tube" d="M100 37c8-2 16-8 26-10"/>
+              <rect class="conn" x="124" y="22" width="9" height="9" rx="2" transform="rotate(-12 128 26)"/>
+              <g id="hose"><path class="hose" d="M135 25c14-4 30-3 44-9 8-3 14-8 21-10"/><path class="hose" d="M135 25c16 0 32 6 46 5 8 0 13-2 19-4"/><circle class="ypc" cx="136" cy="25" r="4.5"/></g>
+            </svg>
+            <button type="button" class="hot look" data-w="act:chest" aria-label="Look at the chest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><em>Look</em></button>
+            <button type="button" class="hot ett" data-w="act:circuit" aria-label="Check circuit and tube"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18c5 0 7-3 9-6s4-6 9-6"/><path d="M14 4.5 21 6l-1.5 7"/></svg><em>Tube</em></button>
+            <button type="button" class="hot lr" data-w="act:listenR" aria-label="Listen to the right chest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v6a5 5 0 0 0 10 0V3"/><path d="M11 14v2a4 4 0 0 0 8 0v-1"/><circle cx="19" cy="13" r="2"/></svg><em>R</em></button>
+            <button type="button" class="hot ll" data-w="act:listenL" aria-label="Listen to the left chest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v6a5 5 0 0 0 10 0V3"/><path d="M11 14v2a4 4 0 0 0 8 0v-1"/><circle cx="19" cy="13" r="2"/></svg><em>L</em></button>
+          </div>
+          <div id="tiles">
+            <button type="button" class="tile" data-w="act:suction"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v5c0 3 2 4 4 4h4c3 0 4 2 4 4v5"/><path d="M13.5 21h5M2 3h4"/></svg>Suction</button>
+            <button type="button" class="tile" data-w="act:neb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10l-1.5 8h-7z"/><path d="M12 12V8m-4-3h.01M12 4h.01M16 5h.01M10 7.5h.01M14 7.5h.01"/></svg>Neb</button>
+            <button type="button" class="tile" data-w="act:abg" id="tAbg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 4 6 6M16.5 6.5 7 16l-2.5.5L5 14l9.5-9.5M10 9l5 5M4.5 19.5 2 22"/></svg><span>Blood gas</span></button>
+            <button type="button" class="tile" data-w="act:disconnect" id="tDisc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h6m8 0h6M8 8v8m8-8v8M11 10l2 4m0-4-2 4"/></svg><span>Disconnect</span></button>
+            <button type="button" class="tile" data-w="act:call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg>Call</button>
+            <button type="button" class="tile fin" data-w="act:finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 1h12l-2.5 4L17 13H5"/></svg>Finish</button>
+          </div>
+        </div>
+        <div id="finding" role="status" aria-live="polite"><p></p><p></p></div>
+      </div>
+    </div>
+  </main>
+  <p class="fine">Training aid only. Not clinically reviewed. Not for patient care.</p>
+</section>
+
+<div id="sheet" hidden role="dialog" aria-modal="false" aria-labelledby="shTitle" tabindex="-1"></div>
+<div id="alarmLive" class="sr" role="status" aria-live="assertive"></div>
+<div id="debrief" hidden role="dialog" aria-modal="true" aria-labelledby="dbTitle"><div id="debriefCard"></div></div>
+<div id="autoOut" hidden></div>
+
+<script type="module" src="ventlab.js"></script>
+</body>
+</html>

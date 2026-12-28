@@ -33,7 +33,7 @@ const elderly = p => p.age >= 65;
 // Accepted bolus ranges for the debrief. Per-kg ranges use the dosing weight from the patient model.
 const RANGE = {
   midazolam: p => elderly(p) ? [0.5, 1] : [0.5, 2], fentanyl: p => elderly(p) ? [0.5, 1.5] : [0.5, 2], lidocaine: () => [0.3, 1.5],
-  propofol: p => elderly(p) ? [0.8, 1.6] : [1.5, 2.5], rocuronium: () => S && S.rsi ? [1, 1.2] : [0.6, 1.2], succinylcholine: () => [1, 1.5],
+  propofol: p => elderly(p) ? [0.8, 1.6] : [1.5, 2.5], rocuronium: p => (typeof S === 'undefined' || !S ? p && p.rsi : S.rsi) ? [1, 1.2] : [0.6, 1.2], succinylcholine: () => [1, 1.5],
   phenylephrine: () => [40, 200], ephedrine: () => [5, 25], glycopyrrolate: () => [0.1, 0.4], atropine: () => [0.4, 1],
   cefazolin: p => p.wt >= 120 ? [3000, 3000] : [2000, 2000], ondansetron: () => [4, 4], dexamethasone: () => [4, 10],
   sugammadex: () => [2, 4], neostigmine: () => [0.03, 0.07],

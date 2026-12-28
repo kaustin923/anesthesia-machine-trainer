@@ -62,7 +62,7 @@ export const SIM_DRUGS = {
 };
 // [low, high] per kg. `old` is true at 65 and over, the same cut-off the simulator uses.
 export const SIM_RANGE = {
-  propofol: old => old ? [0.8, 1.6] : [1, 2.5],
+  propofol: old => old ? [0.8, 1.6] : [1.5, 2.5],
   fentanyl: old => old ? [0.5, 1.5] : [0.5, 2],
   rocuronium: () => [0.6, 1.2],
   succinylcholine: () => [1, 1.5],
