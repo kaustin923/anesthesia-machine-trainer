@@ -1,6 +1,7 @@
-// Skill Checks: three two-minute drills on drawn equipment. All content and marking live in skills-data.js.
-// URL options: ?d=dose|capno|monitor  &mode=guided|exam  &track=anesthesia|emergency|nursing|respiratory
-// For checking by eye or by script: &show=<pattern or family id> pins one item, &seed=<n> fixes the round,
+// Skill Checks: short drills on drawn equipment. All content and marking live in skills-data.js.
+// URL options: ?d=dose|capno|monitor|timeout|count  &mode=guided|exam  &track=anesthesia|emergency|nursing|respiratory|periop
+// A track lists only the drills written for it (D.drillsFor). A drill asked for on a track that does not list it is played on one that does.
+// For checking by eye or by script: &show=<pattern, family, fault or count-question id> pins one item, &seed=<n> fixes the round,
 // &auto=1 plays the round with right answers and writes the result into the page title,
 // &miss=<n> makes the first n answers wrong, &stop=<n> stops the autoplay after n actions, &t=<seconds> moves the trace clock on.
 import * as D from './skills-data.js';
@@ -23,7 +24,10 @@ const fmtT = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + 
 let touched = false;   // browsers refuse to vibrate before a real tap
 const buzz = p => { try { if (touched && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* no haptics */ } };
 const validTrack = t => D.TRACKS.some(x => x.id === t) ? t : null;
-const DRILL_TAG = { dose: 'Dose', capno: 'CO2', monitor: 'Monitor' };
+const savedTrack = () => validTrack(store.get('orsim-skill-track'));   // the track the learner last picked themselves
+const DRILL_TAG = { dose: 'Dose', capno: 'CO2', monitor: 'Monitor', timeout: 'Time-out', count: 'Count' };
+const ptsOf = it => it.pts || (it.kind === 'dose' ? it.asks.length : 2);   // points an item is worth
+const padUp = it => it.kind === 'dose' || (it.kind === 'count' && S.step === 0);   // the number pad is on screen
 
 const pick = {
   track: validTrack(qs.get('track')) || validTrack(store.get('orsim-skill-track')) || 'anesthesia',
@@ -55,13 +59,19 @@ document.addEventListener('pointerdown', e => { if (e.isTrusted) touched = true;
 // ---------------------------------------------------------------- start screen
 const best = id => +store.get('orsim-skill-best-' + id, 0) || 0;
 function miniDose() { return `<span class="minilab"><i style="background:#f5e04a"></i><b>Propofol</b><strong>10 mg/mL</strong></span><span class="minipad">${'123456789'.split('').map(n => `<i>${n}</i>`).join('')}</span>`; }
+// The two operating room drills are pictured with small drawn cards instead of a live trace.
+function miniTimeout() { return ['LEFT', 'LEFT', 'RIGHT'].map((w, k) => `<span class="minidoc${k === 2 ? ' x' : ''}"><i></i><i></i><b>${w}</b></span>`).join(''); }
+function miniCount() { return `<span class="minisheet"><i><em>Opening</em>10</i><i><em>Added</em>5</i><i><em>Found</em>14</i></span><span class="miniq">?</span>`; }
+const MINI = { dose: miniDose, timeout: miniTimeout, count: miniCount };
 function drawHome() {
-  $('trackPick').innerHTML = D.TRACKS.map(t => `<button type="button" data-track="${t.id}" aria-pressed="${t.id === pick.track}">${esc(t.name)}</button>`).join('');
+  const drills = D.drillsFor(pick.track);
+  $('trackPick').className = 'seg n' + D.TRACKS.length;
+  $('trackPick').innerHTML = D.TRACKS.map(t => `<button type="button" data-track="${t.id}" aria-pressed="${t.id === pick.track}"${t.short ? ` aria-label="${esc(t.name)}"` : ''}>${esc(t.short || t.name)}</button>`).join('');
   $('modePick').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === pick.mode ? 'true' : 'false'));
   $('modeLine').textContent = (D.TRACKS.find(t => t.id === pick.track).who) + '. ' + (pick.mode === 'guided' ? 'Practice shows the answer after every read.' : 'Test gives no help. Score at the end.');
-  const fresh = D.DRILLS.find(d => !best(d.id));
-  $('drills').innerHTML = D.DRILLS.map(d => `<button type="button" class="drill${fresh && fresh.id === d.id ? ' want' : ''}" data-drill="${d.id}">
-    <span class="mini ${d.id}">${d.id === 'dose' ? miniDose() : `<canvas data-mini="${d.id}"></canvas>`}</span>
+  const fresh = drills.find(d => !best(d.id));
+  $('drills').innerHTML = drills.map(d => `<button type="button" class="drill${fresh && fresh.id === d.id ? ' want' : ''}" data-drill="${d.id}">
+    <span class="mini ${d.id}">${MINI[d.id] ? MINI[d.id]() : `<canvas data-mini="${d.id}"></canvas>`}</span>
     <span class="dn"><b>${esc(d.name)}</b><small>${esc(d.line)}</small></span>
     <span class="best${best(d.id) ? ' has' : ''}">${best(d.id) ? 'Best ' + best(d.id) + '%' : '10 items'}</span></button>`).join('');
   minis = null;
@@ -75,14 +85,20 @@ $('quit').onclick = goHome;
 $('snd').onclick = () => sfx.toggle();
 
 // ---------------------------------------------------------------- a round
-function start(drill, pin) {
-  const seed = SEED || (Date.now() % 2147483647) || 1;
-  S = { drill, track: pick.track, mode: pick.mode, seed, items: D.genRound(drill, pick.track, seed, { pin }), i: 0, pts: 0, max: 0, streak: 0, bestStreak: 0, token: ++token, t0: performance.now(), away: 0, hidAt: document.hidden ? performance.now() : null, done: false, wait: false, locked: false, model: null };
-  S.max = S.items.reduce((a, it) => a + (it.kind === 'dose' ? it.asks.length : 2), 0);
+// track: the track to play on, when it is not the one picked on the start screen (a link to a drill that track does not list).
+function start(drill, pin, track) {
+  const seed = SEED || (Date.now() % 2147483647) || 1; track = D.trackForDrill(drill, track || pick.track, savedTrack());
+  S = { drill, track, mode: pick.mode, seed, items: D.genRound(drill, track, seed, { pin }), glossed: new Set(), gloss: '', holdUntil: 0, i: 0, pts: 0, max: 0, streak: 0, bestStreak: 0, token: ++token, t0: performance.now(), away: 0, hidAt: document.hidden ? performance.now() : null, done: false, wait: false, locked: false, model: null };
+  S.max = S.items.reduce((a, it) => a + ptsOf(it), 0);
   count('skill_start', { drill, mode: S.mode, track: S.track });
   $('end').innerHTML = ''; show('play'); sfx.paint(); showItem();
 }
 const coached = () => S.mode === 'guided' && S.i < 2;
+// A freshly drawn time-out or count screen ignores taps and keys for a moment, so the second half of a double tap
+// cannot answer a screen that has not been read. (Each tap there is a whole point.)
+const HOLD_MS = AUTO ? 0 : 400;
+const hold = () => { S.holdUntil = performance.now() + HOLD_MS; };
+const held = () => performance.now() < S.holdUntil;
 const later = (ms, f) => { const t = S.token; setTimeout(() => { if (S && S.token === t && !S.done) f(); }, AUTO ? Math.min(ms, 20) : ms); };
 function hud() {
   const ex = S.mode === 'exam';
@@ -94,16 +110,21 @@ function showItem() {
   const it = S.items[S.i]; S.step = 0; S.locked = false; S.wait = false; S.alarmAt = performance.now() + 900; it.got = 0; it.res = [];
   $('next').hidden = true; $('next').classList.remove('want'); $('fb').className = 'fb'; $('fb').innerHTML = '';
   $('stage').className = 'stage ' + it.kind;
-  if (it.kind === 'dose') mountDose(it); else mountPattern(it);
+  S.mid = false;
+  if (it.kind === 'dose') mountDose(it); else if (it.kind === 'timeout') mountTimeout(it); else if (it.kind === 'count') mountCount(it); else mountPattern(it);
   hud();
 }
 function closeItem(it) {
-  it.closed = true; it.full = it.got === (it.kind === 'dose' ? it.asks.length : 2);
+  it.closed = true; it.full = it.got === ptsOf(it);
   S.streak = it.full ? S.streak + 1 : 0; S.bestStreak = Math.max(S.bestStreak, S.streak); hud();
-  if (S.mode === 'guided') { S.wait = true; if (it.kind !== 'dose') { $('next').hidden = false; $('next').classList.add('want'); $('next').textContent = S.i === S.items.length - 1 ? 'See your score' : 'Next'; } else padGlow(); }
+  if (S.mode === 'guided') { S.wait = true; if (!padUp(it)) { $('next').hidden = false; $('next').classList.add('want'); $('next').textContent = S.i === S.items.length - 1 ? 'See your score' : 'Next'; } else padGlow(); }
   else later(160, nextItem);
 }
-function nextItem() { if (!S || S.done) return; if (S.i >= S.items.length - 1) return finish(); S.i++; showItem(); }
+function nextItem() {
+  if (!S || S.done) return;
+  if (S.mid) { S.mid = false; S.wait = false; S.step = 1; return renderCountStep(); }   // the count: number marked, now the question
+  if (S.i >= S.items.length - 1) return finish(); S.i++; showItem();
+}
 $('next').onclick = () => { if (S && S.wait) nextItem(); };
 // Time with the page hidden (phone locked, another tab) is not part of the round.
 document.addEventListener('visibilitychange', () => { if (!S || S.done) return; const now = performance.now(); if (document.hidden) { if (S.hidAt == null) S.hidAt = now; } else if (S.hidAt != null) { S.away += now - S.hidAt; S.hidAt = null; } });
@@ -131,21 +152,109 @@ function renderStep() {
   if (coached() && S.step === 0) { $('fb').className = 'fb coach'; $('fb').innerHTML = `<b>${esc(it.def.cue)}</b>${S.i === 0 ? ' Tap the glowing answer.' : ''}`; }
   S.locked = false;
 }
-$('keys').addEventListener('click', e => { const k = e.target.closest('[data-k]'); if (!k || !S) return; if (S.items[S.i].kind === 'dose') press(k.dataset.k); else answer(+k.dataset.k); });
+$('keys').addEventListener('click', e => { const k = e.target.closest('[data-k]'); if (!k || !S) return; const it = S.items[S.i]; if (padUp(it)) press(k.dataset.k); else if (it.kind === 'timeout') pickCard(+k.dataset.k); else answer(+k.dataset.k); });
+// The four choices on screen: a pattern asks two questions, the count asks one after the number.
+const optsNow = it => it.kind === 'count' || S.step === 1 ? it.actions : it.labels;
 function answer(k) {
-  if (!S || S.locked || S.wait || S.done) return; const it = S.items[S.i]; if (it.kind === 'dose') return;
-  const opts = S.step === 0 ? it.labels : it.actions, o = opts[k]; if (!o) return; S.locked = true;
+  if (!S || S.locked || S.wait || S.done) return; const it = S.items[S.i]; if (padUp(it) || it.kind === 'timeout' || (it.kind === 'count' && held())) return;
+  const opts = optsNow(it), o = opts[k]; if (!o) return; S.locked = true;
   const right = opts.find(x => x.correct), btns = [...$('keys').children];
   it.res[S.step] = { ok: o.correct, said: o.text, right: right.text }; if (o.correct) { it.got++; S.pts++; }
   btns.forEach(b => b.classList.remove('want'));
   if (S.mode === 'guided') {
     flash(btns[opts.indexOf(right)], true); if (!o.correct) flash(btns[k], false); mark(o.correct);
     $('fb').className = 'fb ' + (o.correct ? 'good' : 'miss');
-    $('fb').innerHTML = `<b>${esc(right.text)}.</b> ${esc(S.step === 0 ? it.def.why : it.def.actWhy)}`;
+    $('fb').innerHTML = `<b>${esc(right.text)}.</b> ${esc(it.kind === 'count' ? it.actWhy : S.step === 0 ? it.def.why : it.def.actWhy)}`;
   } else { btns[k].classList.add('picked'); buzz(8); }
   hud();
-  if (S.step === 0) later(S.mode === 'guided' ? 950 : 170, () => { S.step = 1; renderStep(); });
+  if (it.kind !== 'count' && S.step === 0) later(S.mode === 'guided' ? 950 : 170, () => { S.step = 1; renderStep(); });
   else { $('bell') && $('bell').classList.add('quiet'); closeItem(it); }
+}
+
+// ---------------------------------------------------------------- surgical time-out: the cards the team reads out
+// Front view, so the patient's right is on the left of the picture. R and L sit beside the head as page text, and the
+// letter on the marked side lights up. Each spot is [how far from the midline, how far down] in drawing units; a short
+// line runs from the mark out to that side, so the side shows in the drawing even where the mark is near the midline.
+const SPOT = { eye: [3.4, 8.2], shoulder: [12, 23], breast: [6, 31], hip: [9, 50], groin: [5, 55], wrist: [18.5, 53], knee: [5.5, 76], ankle: [6, 94], foot: [6, 99] };
+function figure(part, side) {
+  const p = part && SPOT[part], left = side === 'LEFT', x = p ? 30 + (left ? p[0] : -p[0]) : 0, r = part === 'eye' ? 3.4 : 5.2;
+  const mk = p ? `<path class="ld" d="M${x + (left ? r : -r)} ${p[1]}H${left ? 58 : 2}"/><circle class="mk" cx="${x}" cy="${p[1]}" r="${r}"/>` : '';
+  return `<span class="figw" aria-hidden="true"><i class="rl${p && !left ? ' on' : ''}">R</i><svg class="fig" viewBox="0 0 60 104"><g fill="#74838d"><circle cx="30" cy="9" r="6.6"/><rect x="20" y="18" width="20" height="38" rx="6"/></g><g fill="none" stroke="#74838d" stroke-linecap="round"><path d="M17.5 23L11.5 53M42.5 23L48.5 53" stroke-width="5.6"/><path d="M25 55L24 98M35 55L36 98" stroke-width="7.4"/></g>${mk}</svg><i class="rl${p && left ? ' on' : ''}">L</i></span>`;
+}
+const born = d => `<span class="ln"><small>Born</small>${esc(d)}</span>`;
+const sited = c => `<b class="sd">${esc(c.side)}</b> ${esc(c.part)}`;
+const SIGNED = '<svg viewBox="0 0 70 16" role="img" aria-label="Signed"><path d="M2 12c5-9 7-10 8-5s2 6 5 0 4-6 6 0 3 5 6-1 5-4 6 1 4 3 8-3 6-2 8 2 6 3 19-2"/></svg>';
+const DOC = {
+  band: c => `<span class="pp wb"><i class="snap"></i><span class="tx"><b>${esc(c.name)}</b>${born(c.dob)}<span class="ln"><small>Record</small>${esc(c.mrn)}</span></span><i class="bars"></i></span>`,
+  consent: c => `<span class="pp cf"><b>${esc(c.name)}</b>${born(c.dob)}<span class="op"><b class="sd">${esc(c.side)}</b> ${esc(c.op)}</span><span class="sig${c.signed ? '' : ' none'}"><small>Signature</small><i>${c.signed ? SIGNED : '<em>Not signed</em>'}</i></span></span>`,
+  list: c => `<span class="pp ol"><b>${esc(c.name)}</b>${born(c.dob)}<span class="op"><b class="sd">${esc(c.side)}</b> ${esc(c.op)}</span><span class="ln"><small>Allergy</small>${esc(c.allergy || 'None known')}</span></span>`,
+  site: c => `<span class="pp sm">${figure(c.marked ? c.part : null, c.side)}<span class="tx">${c.marked ? `<small>Marked</small><span class="big">${sited(c)}</span>` : `<small>On the patient</small><span class="big">No mark seen</span>`}</span></span>`,
+  allergy: c => `<span class="pp al${c.allergy ? ' red' : ''}"><i class="snap"></i><span class="tx"><span class="who">${esc(c.name)}</span><small>Allergy</small><b>${esc(c.allergy || 'None known')}</b></span></span>`,
+  abx: c => `<span class="pp ab"><b>${esc(c.drug)} ${esc(c.dose)}</b><span class="tm ln"><small>Given</small>${c.given ? esc(c.given) : 'Not given'}</span><span class="tm ln"><small>Incision</small>${esc(c.incision)}</span></span>`,
+  imaging: c => `<span class="pp im"><i class="lead">${c.side === 'LEFT' ? 'L' : 'R'}</i><span class="id">${esc(c.name)}<br>${esc(c.dob)}</span><span class="big">${sited(c)}</span></span>`,
+  implant: c => `<span class="pp ip"><b>${esc(c.what)}</b><span>For ${sited(c)}</span><span class="rm${c.inRoom ? ' in' : ''}">${c.inRoom ? 'In the room' : 'Not in the room'}</span></span>`,
+};
+function mountTimeout(it) {
+  S.model = null; const glow = coached();
+  $('device').innerHTML = `<div class="board"><div class="hd"><i class="led"></i><b>Time-out</b><span class="grow"></span><span>Before the incision</span></div>
+    <div class="docs n${it.cards.length}">${it.cards.map((c, k) => `<button type="button" class="doc d-${c.id}${glow && k === it.answer ? ' want' : ''}" data-c="${k}"><span class="dt"><kbd>${k + 1}</kbd>${esc(c.title)}</span>${DOC[c.id](c)}</button>`).join('')}</div></div>`;
+  $('ask').innerHTML = `<b>${esc(D.TO_ASK)}</b>`;
+  $('keys').className = 'keys one';
+  $('keys').innerHTML = `<button type="button" class="key go-on${glow && it.answer < 0 ? ' want' : ''}" data-k="-1"><kbd>0</kbd><span>${esc(D.TO_PROCEED)}</span></button>`;
+  // Practice: the hint on the first two items, and a few words on a card the first time it is on the board.
+  const gl = S.mode === 'guided' ? glossOnce(it.cards.map(c => D.TO_GLOSS[c.id])) : '';
+  if (glow || gl) { $('fb').className = 'fb coach'; $('fb').innerHTML = (glow ? `<b>${esc(it.cue)}</b>${S.i === 0 ? ` Tap the glowing ${it.answer < 0 ? 'button' : 'card'}.` : ''}` : '') + gl; }
+  hold();
+}
+// The glosses not yet shown in this round, as lines for the hint area. Each is shown once.
+function glossOnce(list) { const fresh = [...new Set(list.filter(g => g && !S.glossed.has(g)))]; fresh.forEach(g => S.glossed.add(g)); return fresh.map(g => `<span class="gl">${esc(g)}</span>`).join(''); }
+$('device').addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (c && S) pickCard(+c.dataset.c); });
+// k: the card tapped, or -1 for "All correct: proceed". One tap, one point.
+function pickCard(k) {
+  if (!S || S.locked || S.wait || S.done || held()) return; const it = S.items[S.i]; if (it.kind !== 'timeout' || (k !== -1 && !it.cards[k])) return;
+  const node = j => j < 0 ? $('keys').firstElementChild : $('device').querySelector(`[data-c="${j}"]`), ok = D.checkTimeout(it, k); S.locked = true;
+  it.res[0] = { ok, said: k < 0 ? D.TO_PROCEED : it.cards[k].title, right: it.right }; if (ok) { it.got++; S.pts++; }
+  document.querySelectorAll('#play .want').forEach(n => n.classList.remove('want'));
+  if (S.mode === 'guided') {
+    flash(node(it.answer), true); if (!ok) flash(node(k), false); mark(ok);
+    $('fb').className = 'fb ' + (ok ? 'good' : 'miss'); $('fb').innerHTML = `<b>${esc(it.why)}</b> ${esc(it.todo)}`;
+  } else { node(k).classList.add('picked'); buzz(8); }
+  hud(); closeItem(it);
+}
+
+// ---------------------------------------------------------------- the count: a count sheet, the keypad, then one question
+function mountCount(it) {
+  S.model = null; S.vals = ['']; S.field = 0; const a = it.asks[0];
+  S.gloss = S.mode === 'guided' ? glossOnce(it.rows.map(r => D.COUNT_GLOSS[r[0]])) : '';   // practice: a few words on each place the first time a sheet names it
+  $('device').innerHTML = `<div class="bench">
+    <div class="sheet"><div class="sh"><i class="cl ${it.cls.toLowerCase()}">${esc(it.cls)}</i><b>${esc(it.title)}</b><span>Closing count</span></div>
+      <div class="sr"><span>Opening count</span><b>${it.open}</b></div><div class="sr"><span>Added in the case</span><b>${it.added ? '+ ' + it.added : '0'}</b></div>
+      <div class="sv">At closing</div>${it.rows.map(r => `<div class="sr"><span>${esc(r[0])}</span><b>${r[1]}</b></div>`).join('')}</div>
+    <div class="state" id="now" hidden></div>
+    <div class="fields"><button type="button" class="field" data-f="0"><span>${esc(a.label)}</span><b id="f0"></b><i>${esc(a.unit)}</i><em id="fr0"></em></button></div></div>`;
+  $('ask').innerHTML = ''; $('keys').className = 'keys pad whole';
+  $('keys').innerHTML = ['1', '2', '3', 'back', '4', '5', '6', 'enter', '7', '8', '9', '0'].map(k => k === 'back' ? `<button type="button" class="k back" data-k="back" aria-label="Delete">${BACK}</button>` : k === 'enter' ? `<button type="button" class="k enter" data-k="enter">Enter</button>` : `<button type="button" class="k${k === '0' ? ' zero' : ''}" data-k="${k}">${k}</button>`).join('');
+  paintFields(); hold();
+}
+function submitCount() {
+  const it = S.items[S.i], a = it.asks[0], ok = D.checkCount(it, parseFloat(S.vals[0])); S.locked = true;
+  it.res[0] = { ok, said: S.vals[0], right: String(a.answer) }; if (ok) { it.got++; S.pts++; }
+  if (S.mode === 'guided') {
+    const f = $('f0').parentNode; f.classList.remove('active', 'want'); flash(f, ok); if (!ok) $('fr0').textContent = a.answer ? a.answer + ' missing' : '0: all found';
+    mark(ok); $('fb').className = 'fb ' + (ok ? 'good' : 'miss'); $('fb').innerHTML = it.work.map(w => `<span>${esc(w)}</span>`).join('');
+  }
+  if (!it.actions) return closeItem(it);
+  hud();
+  if (S.mode === 'guided') { S.wait = true; S.mid = true; padGlow(); } else later(170, () => { S.step = 1; renderCountStep(); });   // practice: the learner reads the sum, then taps Next
+}
+function renderCountStep() {
+  const it = S.items[S.i], glow = coached();
+  $('now').innerHTML = `<span>Now</span><b>${esc(it.now)}</b>`; $('now').hidden = false; $('f0').parentNode.classList.remove('active');
+  $('ask').innerHTML = `<i class="done">1</i><i class="on">2</i><b>${esc(it.q)}</b>`;
+  $('keys').className = 'keys';
+  $('keys').innerHTML = it.actions.map((o, k) => `<button type="button" class="key${glow && o.correct ? ' want' : ''}" data-k="${k}"><kbd>${k + 1}</kbd><span>${esc(o.text)}</span></button>`).join('');
+  $('fb').className = glow ? 'fb coach' : 'fb'; $('fb').innerHTML = glow ? `<b>${esc(D.COUNT_ORDER)}</b>${S.i === 0 ? ' Tap the glowing answer.' : ''}` : '';
+  S.locked = false; hold();
 }
 
 // ---------------------------------------------------------------- drawing the traces
@@ -242,6 +351,7 @@ function artHTML(a) {
   return `<div class="art">${glyph(a.kind, a.color)}${lab}${a.tag ? `<div class="tag"><small>Tubing</small><b>${esc(a.tag)}</b></div>` : ''}</div>`;
 }
 function bandHTML(b) { return `<div class="band"><i class="snap"></i><div><small>ID ${esc(b.id)}</small><b>${esc(b.who)}</b></div><div class="wt"><small>Weight</small><b>${esc(b.wt)}</b></div>${b.ht ? `<div><small>Height</small><b>${esc(b.ht)}</b></div>` : ''}<i class="bars"></i></div>`; }
+const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM12.5 9.5l5 5m0-5l-5 5"/></svg>';
 function mountDose(it) {
   S.model = null; S.vals = it.asks.map(() => ''); S.field = 0;
   $('device').innerHTML = `<div class="bench">
@@ -250,29 +360,30 @@ function mountDose(it) {
     ${it.ref && S.mode === 'guided' ? `<div class="ref">${esc(it.ref)}</div>` : ''}
     <div class="fields n${it.asks.length}">${it.asks.map((a, k) => `<button type="button" class="field" data-f="${k}" aria-label="${esc(a.label)} in ${esc(a.unit)}"><span>${esc(a.label)}</span><b id="f${k}"></b><i>${esc(a.unit)}</i><em id="fr${k}"></em></button>`).join('')}</div></div>`;
   $('ask').innerHTML = ''; $('keys').className = 'keys pad';
-  $('keys').innerHTML = ['1', '2', '3', 'back', '4', '5', '6', 'enter', '7', '8', '9', '.', '0'].map(k => k === 'back' ? `<button type="button" class="k back" data-k="back" aria-label="Delete"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM12.5 9.5l5 5m0-5l-5 5"/></svg></button>` : k === 'enter' ? `<button type="button" class="k enter" data-k="enter">Enter</button>` : `<button type="button" class="k${k === '0' ? ' zero' : ''}" data-k="${k}">${k}</button>`).join('');
+  $('keys').innerHTML = ['1', '2', '3', 'back', '4', '5', '6', 'enter', '7', '8', '9', '.', '0'].map(k => k === 'back' ? `<button type="button" class="k back" data-k="back" aria-label="Delete">${BACK}</button>` : k === 'enter' ? `<button type="button" class="k enter" data-k="enter">Enter</button>` : `<button type="button" class="k${k === '0' ? ' zero' : ''}" data-k="${k}">${k}</button>`).join('');
   paintFields();
 }
-$('device').addEventListener('click', e => { const f = e.target.closest('[data-f]'); if (!f || !S || S.locked || S.wait) return; S.field = +f.dataset.f; paintFields(); });
+$('device').addEventListener('click', e => { const f = e.target.closest('[data-f]'); if (!f || !S || S.locked || S.wait || !padUp(S.items[S.i])) return; S.field = +f.dataset.f; paintFields(); });
 const target = a => String(a.answer);
 function paintFields() {
   const it = S.items[S.i];
   it.asks.forEach((a, k) => { $('f' + k).textContent = S.vals[k]; const f = $('f' + k).parentNode; f.classList.toggle('active', k === S.field && !S.wait); f.classList.toggle('want', coached() && k === S.field && !S.wait && S.vals[k] === ''); });
-  if (coached() && !S.wait) { const a = it.asks[S.field], line = it.work[it.asks.length === 1 ? it.work.length - 1 : S.field]; $('fb').className = 'fb coach'; $('fb').innerHTML = `<b>${esc(line)}</b>${S.i === 0 ? ` Type ${esc(target(a))}, then Enter.` : ''}`; }
+  const gloss = it.kind === 'count' ? S.gloss : '';   // the count: what the places on the sheet mean, the first time each is named
+  if ((coached() || gloss) && !S.wait) { const a = it.asks[S.field], line = it.kind === 'count' ? it.cue : it.work[it.asks.length === 1 ? it.work.length - 1 : S.field]; $('fb').className = 'fb coach'; $('fb').innerHTML = (coached() ? `<b>${esc(line)}</b>${S.i === 0 ? ` Type ${esc(target(a))}, then Enter.` : ''}` : '') + gloss; }
   padGlow();
 }
 // In the first two practice items the next key to press glows.
 function padGlow() {
-  const keys = [...$('keys').querySelectorAll('.k')]; keys.forEach(k => k.classList.remove('want')); if (!S || S.items[S.i].kind !== 'dose') return;
-  const ent = keys.find(k => k.dataset.k === 'enter'); if (ent) ent.textContent = S.wait ? (S.i === S.items.length - 1 ? 'Score' : 'Next') : 'Enter';
+  const keys = [...$('keys').querySelectorAll('.k')]; keys.forEach(k => k.classList.remove('want')); if (!S || !padUp(S.items[S.i])) return;
+  const ent = keys.find(k => k.dataset.k === 'enter'); if (ent) ent.textContent = S.wait ? (S.i === S.items.length - 1 && !S.mid ? 'Score' : 'Next') : 'Enter';
   if (S.wait) { if (ent) ent.classList.add('want'); return; }
   if (!coached()) return;
   const want = target(S.items[S.i].asks[S.field]), have = S.vals[S.field], k = have === want ? 'enter' : want.startsWith(have) ? want[have.length] : 'back', b = keys.find(x => x.dataset.k === k); if (b) b.classList.add('want');
 }
 function press(k) {
-  if (!S || S.done || S.items[S.i].kind !== 'dose') return; const it = S.items[S.i];
+  if (!S || S.done || !padUp(S.items[S.i])) return; const it = S.items[S.i], whole = it.kind === 'count';   // the count takes whole numbers, two digits at most
   if (S.wait) { if (k === 'enter') nextItem(); return; }
-  if (S.locked) return;
+  if (S.locked || (whole && held())) return;
   document.querySelectorAll('.field.bad').forEach(f => f.classList.remove('bad'));   // the "type something" shake from an Enter on an empty field is not a mark: clear it on the next key
   let v = S.vals[S.field];
   if (k === 'back') v = v.slice(0, -1);
@@ -280,10 +391,10 @@ function press(k) {
     const go = D.afterEnter(S.vals, S.field);
     if (go === S.field) { flash($('f' + S.field).parentNode, false); return; }
     if (go >= 0) { S.field = go; paintFields(); return; }
-    return submitDose();
+    return whole ? submitCount() : submitDose();
   }
-  else if (k === '.') { if (!v.includes('.') && v.length < 6) v = (v === '' ? '0' : v) + '.'; }
-  else if (/^\d$/.test(k)) { if (v.length < 7 && !(v === '0')) v += k; else if (v === '0') v = k; }
+  else if (k === '.') { if (!whole && !v.includes('.') && v.length < 6) v = (v === '' ? '0' : v) + '.'; }
+  else if (/^\d$/.test(k)) { if (v.length < (whole ? 2 : 7) && !(v === '0')) v += k; else if (v === '0') v = k; }
   S.vals[S.field] = v; buzz(5); paintFields();
 }
 function submitDose() {
@@ -301,11 +412,12 @@ document.addEventListener('keydown', e => {
   if (!S || S.done || $('play').hidden || e.metaKey || e.ctrlKey || e.altKey) return;
   const it = S.items[S.i];
   if (e.key === 'Escape') { goHome(); return; }
-  if (it.kind === 'dose') {
+  if (padUp(it)) {
     const k = /^\d$/.test(e.key) ? e.key : e.key === '.' || e.key === ',' ? '.' : e.key === 'Backspace' || e.key === 'Delete' ? 'back' : e.key === 'Enter' ? 'enter' : e.key === 'Tab' && !S.wait && it.asks.length > 1 ? 'tab' : null;
     if (!k) return; e.preventDefault(); if (k === 'tab') { S.field = (S.field + 1) % it.asks.length; paintFields(); } else press(k); return;
   }
   if (S.wait && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight')) { e.preventDefault(); nextItem(); return; }
+  if (it.kind === 'timeout') { if (/^\d$/.test(e.key)) { e.preventDefault(); pickCard(+e.key - 1); } return; }   // 1 to 6 for a card, 0 for "All correct"
   if (/^[1-4]$/.test(e.key)) { e.preventDefault(); answer(+e.key - 1); }
 });
 
@@ -317,6 +429,8 @@ function finish() {
   const missed = S.items.filter(it => !it.full);
   const row = it => it.kind === 'dose'
     ? `<li><b>${esc(it.name)}</b><span>${it.asks.map(a => esc(D.askText(a))).join(' · ')}</span><small>You typed ${it.res.map((r, k) => `<i class="${r.ok ? 'y' : 'x'}">${esc(r.said)}</i>`).join(' ')}. ${esc(it.work[it.work.length - 1])}</small></li>`
+    : it.kind === 'timeout' ? `<li><b>${esc(it.name)}</b><span>${esc(it.right)}</span><small>You tapped: ${esc(it.res[0].said)}. ${esc(it.why)}</small></li>`
+    : it.kind === 'count' ? `<li><b>${esc(it.title)}</b><span>${it.missing} unaccounted for${it.actions ? ' · ' + esc(it.res[1].right) : ''}</span><small>You typed <i class="${it.res[0].ok ? 'y' : 'x'}">${esc(it.res[0].said)}</i>.${it.res[1] && !it.res[1].ok ? ` You said: ${esc(it.res[1].said)}.` : ''} ${esc(it.work[it.work.length - 1])}</small></li>`
     : `<li><b>${esc(it.name)}</b><span>${esc(it.res[1].right)}</span><small>You said: ${it.res.filter(r => !r.ok).map(r => esc(r.said)).join(', ')}. ${esc(it.def.cue)}</small></li>`;
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   $('end').innerHTML = `<div class="card">
@@ -328,13 +442,13 @@ function finish() {
     <p class="links"><a href="progress.html">Your progress</a><a href="sim.html">Full simulator</a><button type="button" class="ghost" id="fbBtn">Send feedback</button></p></div>`;
   show('end');
   const drillId = S.drill, mode = S.mode, track = S.track, tk = S.token;
-  $('again').onclick = () => start(drillId, PIN && D.drillOfPattern(PIN) === drillId ? PIN : undefined); $('others').onclick = goHome;
+  $('again').onclick = () => start(drillId, PIN && D.drillOfPattern(PIN) === drillId ? PIN : undefined, track); $('others').onclick = goHome;
   $('fbBtn').onclick = () => PF.openFeedback({ screen: 'skills', drill: drillId, mode, track, pct });
   count('skill_finish', { drill: drillId, mode, track, pct, sec });
   if (AUTO) document.title = `AUTO done ${drillId} ${track} ${mode} ${pct}% ${letter} ${S.pts}/${S.max} items=${S.items.length} missed=${missed.length}`;
   if (!real) { $('savedNote').textContent = 'Check run: not saved.'; return; }
   // The progress page was built for cases: it prints lowest SpO2 for every row. 100 reads as "nothing happened" there; 0 would read as a death.
-  PF.saveAttempt({ patient: 'skill:' + drillId, mode, comp: track, pct, letter, passed, case_seconds: sec, min_spo2: 100, items: S.items.map(it => ({ label: itemLabel(it), pts: it.kind === 'dose' ? it.asks.length : 2, got: it.got, crit: false })) })
+  PF.saveAttempt({ patient: 'skill:' + drillId, mode, comp: track, pct, letter, passed, case_seconds: sec, min_spo2: 100, items: S.items.map(it => ({ label: itemLabel(it), pts: ptsOf(it), got: it.got, crit: false })) })
     .then(res => { const n = $('savedNote'); if (n && S && S.token === tk) n.textContent = res.where === 'account' ? 'Saved to your account.' : 'Saved on this device.'; }).catch(() => {});
 }
 
@@ -345,10 +459,11 @@ async function autoplay() {
     await nap(25); if (!S || S.done) break;
     if (STOP && acts >= STOP) { document.title = 'AUTO stopped after ' + acts; return; }
     const it = S.items[S.i], wrong = S.i < MISS;
-    if (S.wait) { if (it.kind === 'dose') press('enter'); else $('next').click(); acts++; continue; }
+    if (S.wait) { if (padUp(it)) press('enter'); else $('next').click(); acts++; continue; }
     if (S.locked) continue;
-    if (it.kind === 'dose') { const a = it.asks[S.field], s = String(wrong ? D.fmt(a.answer * 10).replace(/,/g, '') : a.answer); if (S.vals[S.field] === '') for (const ch of s) press(ch); press('enter'); }
-    else { const opts = S.step === 0 ? it.labels : it.actions, k = opts.findIndex(o => wrong ? !o.correct : o.correct); $('keys').children[k].click(); }
+    if (it.kind === 'timeout') { const k = wrong ? (it.answer < 0 ? 0 : -1) : it.answer; (k < 0 ? $('keys').firstElementChild : $('device').querySelector(`[data-c="${k}"]`)).click(); }
+    else if (padUp(it)) { const a = it.asks[S.field], s = String(it.kind === 'count' ? a.answer + (wrong ? 1 : 0) : wrong ? D.fmt(a.answer * 10).replace(/,/g, '') : a.answer); if (S.vals[S.field] === '') for (const ch of s) press(ch); press('enter'); }
+    else { const opts = optsNow(it), k = opts.findIndex(o => wrong ? !o.correct : o.correct); $('keys').children[k].click(); }
     acts++;
   }
 }
@@ -360,9 +475,10 @@ PF.mountChip($('acct'));
 count('skills_open');
 requestAnimationFrame(frame);
 {
-  const pinDrill = PIN ? D.drillOfPattern(PIN) : null, d = pinDrill || (D.DRILLS.some(x => x.id === qs.get('d')) ? qs.get('d') : AUTO ? 'capno' : null);
+  const pinDrill = PIN ? D.drillOfPattern(PIN) : null, listed = D.drillsFor(pick.track);
+  const d = pinDrill || (D.DRILLS.some(x => x.id === qs.get('d')) ? qs.get('d') : AUTO ? (listed.some(x => x.id === 'capno') ? 'capno' : listed[0].id) : null);
   if (pinDrill === 'dose' && !validTrack(qs.get('track'))) pick.track = D.trackOfFamily(PIN) || pick.track;
-  if (d) { start(d, pinDrill ? PIN : undefined); if (AUTO) autoplay(); }
+  if (d) { start(d, pinDrill ? PIN : undefined); if (AUTO) autoplay(); }   // start() finds a track that lists the drill: the one asked for, else the saved one, else the first
 }
 // Hook for the check scripts. It can read the answers, so it is only there when the address asks for a check run.
 if (SCRIPTED || SEED || qs.has('notrack')) window.__skills = { get S() { return S; }, D, start, answer, press };

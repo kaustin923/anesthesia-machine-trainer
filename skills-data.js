@@ -3,7 +3,8 @@
  * No DOM in this file, so it runs in the browser and in Node (see test/skills.test.js).
  *
  * Teaching content. Nothing here has been clinically reviewed. Every dose, concentration and first action
- * is listed in plain tables below so a clinician can read and correct them in one place.
+ * is listed in plain tables below so a clinician can read and correct them in one place. The same goes for the
+ * time-out cards and the count: every rule and every line of wording is in the tables of sections 4 and 5.
  */
 
 // ---------------------------------------------------------------- small helpers
@@ -26,12 +27,24 @@ export const TRACKS = [
   { id: 'emergency', name: 'Emergency', who: 'Paramedic, EMT' },
   { id: 'nursing', name: 'Nursing', who: 'Nursing student' },
   { id: 'respiratory', name: 'Respiratory', who: 'Respiratory therapy' },
+  { id: 'periop', name: 'Operating room nurse', short: 'OR nurse', who: 'Circulating nurse, scrub nurse, surgical tech' },
 ];
 export const DRILLS = [
   { id: 'dose', name: 'Dose math', line: 'Label, wristband, keypad.' },
   { id: 'capno', name: 'Read the CO2 trace', line: 'Name it. Then act.' },
   { id: 'monitor', name: 'Read the monitor', line: 'What is wrong? First move?' },
+  { id: 'timeout', name: 'Surgical time-out', line: 'One card may be wrong.' },
+  { id: 'count', name: 'The count', line: 'What is missing? Then act.' },
 ];
+// Which drills a track lists, in order. A track not named here lists the three shared drills.
+// The operating room nurse track has no dose math and no CO2 trace: neither is that team's job at the table,
+// so the track lists only the drills written for it, plus the monitor (with operating-room captions).
+export const SHARED_DRILLS = ['dose', 'capno', 'monitor'];
+export const TRACK_DRILLS = { periop: ['timeout', 'count', 'monitor'] };
+export const drillsFor = track => (TRACK_DRILLS[track] || SHARED_DRILLS).map(id => DRILLS.find(d => d.id === id));
+const offers = (track, drill) => drillsFor(track).some(d => d.id === drill);
+// The track to play a drill on: the one asked for when it lists the drill, otherwise the first track that does.
+export const trackForDrill = (drill, track, saved) => offers(track, drill) ? track : saved && TRACKS.some(t => t.id === saved) && offers(saved, drill) ? saved : (TRACKS.find(t => offers(t.id, drill)) || { id: track }).id;
 export const ROUND = 10;
 export const PASS = 80;
 export const letterFor = pct => pct >= 90 ? 'A' : pct >= 80 ? 'B' : pct >= 70 ? 'C' : 'F';
@@ -357,14 +370,14 @@ export const ACTIONS = {
   epi: { all: 'Give epinephrine' },
   shock: { all: 'Defibrillate' },
   // monitor drill
-  cprShock: { all: 'CPR and defibrillate', nursing: 'Call code, CPR, defibrillate', respiratory: 'Call code, CPR, defibrillate' },
-  cprEpi: { all: 'CPR and epinephrine', nursing: 'Call code, CPR, epinephrine', respiratory: 'Call code, CPR, epinephrine' },
+  cprShock: { all: 'CPR and defibrillate', nursing: 'Call code, CPR, defibrillate', respiratory: 'Call code, CPR, defibrillate', periop: 'Call code, CPR, defibrillate' },
+  cprEpi: { all: 'CPR and epinephrine', nursing: 'Call code, CPR, epinephrine', respiratory: 'Call code, CPR, epinephrine', periop: 'Call code, CPR, epinephrine' },
   atropine: { all: 'Give atropine' },
   cause: { all: 'Treat the cause' },
   rate: { all: 'Rate-control drug' },
   vagal: { all: 'Vagal maneuvers' },
   cardiovert: { all: 'Synchronized shock' },
-  oxygen: { all: 'Open airway, give oxygen', anesthesia: '100% oxygen, check airway', nursing: 'Give oxygen, get help' },
+  oxygen: { all: 'Open airway, give oxygen', anesthesia: '100% oxygen, check airway', nursing: 'Give oxygen, get help', periop: 'Give oxygen, get help' },
   pressure: { all: 'Lay flat, get help', anesthesia: 'Vasopressor, find the cause', emergency: 'Fluid bolus, find cause' },
   probe: { all: 'Check patient, then probe' },
   reseat: { all: 'Reposition the probe' },
@@ -466,46 +479,48 @@ export function capnoModel(id, seed = 1) {
 // ================================================================ 3. PATIENT MONITOR
 // hr, spo2, bp [sys, dia], rr, et: what the number boxes show. null prints dashes.
 // rhythm: how the ECG is drawn. pleth: normal | small | flat | noise. state: the one-line look at the patient.
+// sceneFor.periop: the same look at the patient, set where an operating room nurse meets it (awake on the table,
+// a case under local anesthetic or sedation).
 // near: the wrong names offered. None may be true of the numbers shown: no "Hypotension" beside a low pressure,
 // no "Sinus tachycardia" beside a sinus rhythm over 100, no "Normal sinus rhythm" beside a normal one.
 export const MONITOR = [
-  { id: 'sinus', name: 'Normal sinus rhythm', rhythm: 'sinus', hr: 72, spo2: 98, bp: [122, 76], rr: 14, et: 37, pleth: 'normal', state: 'Awake, comfortable',
+  { id: 'sinus', name: 'Normal sinus rhythm', rhythm: 'sinus', hr: 72, spo2: 98, bp: [122, 76], rr: 14, et: 37, pleth: 'normal', state: 'Awake, comfortable', sceneFor: { periop: 'On the table, awake and calm' },
     cue: 'Regular, narrow, a P before every beat.', why: 'Regular, 60 to 100, a P wave before each narrow beat.', act: 'watch', actWhy: 'Nothing to fix. Keep scanning.',
     near: ['tachy', 'brady', 'afib', 'pea', 'artefact'], actNear: ['oxygen', 'atropine', 'vagal', 'rate', 'cardiovert'] },
-  { id: 'brady', name: 'Sinus bradycardia', rhythm: 'sinus', hr: 38, spo2: 96, bp: [76, 42], rr: 16, et: 33, pleth: 'small', state: 'Dizzy, pale, sweating', alarm: 'med',
+  { id: 'brady', name: 'Sinus bradycardia', rhythm: 'sinus', hr: 38, spo2: 96, bp: [76, 42], rr: 16, et: 33, pleth: 'small', state: 'Dizzy, pale, sweating', sceneFor: { periop: 'Under local: dizzy, pale, sweating' }, alarm: 'med',
     cue: 'Normal beats, far too slow. Pressure is low.', why: 'Normal-looking beats under 50 with a low pressure: slow and unstable.', act: 'atropine', actWhy: 'Slow with poor perfusion: atropine first, pacing if it fails.',
     near: ['sinus', 'pea', 'asystole', 'afib'], actNear: ['watch', 'cprEpi', 'vagal', 'cardiovert', 'adenosine'] },
-  { id: 'tachy', name: 'Sinus tachycardia', rhythm: 'sinus', hr: 128, spo2: 97, bp: [138, 84], rr: 20, et: 34, pleth: 'normal', state: 'Awake, in pain after surgery', sceneFor: { emergency: 'Awake, in pain, broken ankle' },
+  { id: 'tachy', name: 'Sinus tachycardia', rhythm: 'sinus', hr: 128, spo2: 97, bp: [138, 84], rr: 20, et: 34, pleth: 'normal', state: 'Awake, in pain after surgery', sceneFor: { emergency: 'Awake, in pain, broken ankle', periop: 'Under local: awake, says it hurts' },
     cue: 'Fast but regular, P waves still there.', why: 'Regular, narrow, P waves present, 100 to 150: the heart is answering something.', act: 'cause', actWhy: 'Pain, bleeding, fever, fear. Fix that, not the rate.',
     near: ['svt', 'afib', 'sinus', 'vt'], actNear: ['cardiovert', 'adenosine', 'vagal', 'atropine', 'cprShock'] },
-  { id: 'afib', name: 'Atrial fibrillation', rhythm: 'af', hr: 124, spo2: 96, bp: [118, 72], rr: 18, et: 35, pleth: 'normal', state: 'Alert, feels palpitations',
+  { id: 'afib', name: 'Atrial fibrillation', rhythm: 'af', hr: 124, spo2: 96, bp: [118, 72], rr: 18, et: 35, pleth: 'normal', state: 'Alert, feels palpitations', sceneFor: { periop: 'On the table: alert, feels palpitations' },
     cue: 'Irregular beats, no P waves.', why: 'Irregularly irregular, narrow, a wavy baseline with no P waves.', act: 'rate', actWhy: 'Stable with a good pressure: slow the rate with a drug.',
     near: ['svt', 'tachy', 'vf', 'sinus', 'artefact'], actNear: ['cprShock', 'atropine', 'adenosine', 'vagal', 'cprEpi'] },
-  { id: 'svt', name: 'Supraventricular tachycardia', rhythm: 'svt', hr: 192, spo2: 97, bp: [112, 70], rr: 20, et: 34, pleth: 'small', state: 'Alert, heart racing', alarm: 'med',
+  { id: 'svt', name: 'Supraventricular tachycardia', rhythm: 'svt', hr: 192, spo2: 97, bp: [112, 70], rr: 20, et: 34, pleth: 'small', state: 'Alert, heart racing', sceneFor: { periop: 'On the table: alert, heart racing' }, alarm: 'med',
     cue: 'Narrow, very fast, perfectly regular.', why: 'Narrow and regular above 150 with no clear P waves.', act: 'vagal', actWhy: 'Stable: vagal maneuvers first, adenosine next.',
     near: ['tachy', 'afib', 'vt', 'vf'], actNear: ['cprShock', 'atropine', 'cause', 'cprEpi', 'watch'] },
-  { id: 'vtp', name: 'Ventricular tachycardia', rhythm: 'vt', hr: 178, spo2: 92, bp: [78, 44], rr: 24, et: 27, pleth: 'small', state: 'Chest pain, confused. Pulse present.', alarm: 'high',
+  { id: 'vtp', name: 'Ventricular tachycardia', rhythm: 'vt', hr: 178, spo2: 92, bp: [78, 44], rr: 24, et: 27, pleth: 'small', state: 'Chest pain, confused. Pulse present.', sceneFor: { periop: 'Under local: chest pain. Pulse present.' }, alarm: 'high',
     cue: 'Wide and fast. Pulse present, pressure low.', why: 'Wide, fast, regular. There is a pulse but the pressure is failing.', act: 'cardiovert', actWhy: 'Unstable with a pulse: synchronized shock.',
     near: ['svt', 'vf', 'tachy', 'afib'], actNear: ['cprShock', 'vagal', 'atropine', 'cause', 'watch'] },
-  { id: 'vt', name: 'Ventricular tachycardia', rhythm: 'vt', hr: 184, spo2: null, bp: null, rr: 0, et: 0, pleth: 'flat', state: 'Unresponsive. No pulse.', alarm: 'high',
+  { id: 'vt', name: 'Ventricular tachycardia', rhythm: 'vt', hr: 184, spo2: null, bp: null, rr: 0, et: 0, pleth: 'flat', state: 'Unresponsive. No pulse.', sceneFor: { periop: 'On the table. Unresponsive. No pulse.' }, alarm: 'high',
     cue: 'Wide and fast, no pulse: shockable.', why: 'Wide, fast, regular, and no pulse: a shockable arrest.', act: 'cprShock', actWhy: 'No pulse and shockable: compressions, then shock as soon as the pads are on.',
     near: ['svt', 'vf', 'pea', 'tachy'], actNear: ['cprEpi', 'cardiovert', 'vagal', 'atropine', 'adenosine'] },
-  { id: 'vf', name: 'Ventricular fibrillation', rhythm: 'vf', hr: null, spo2: null, bp: null, rr: 0, et: 0, pleth: 'flat', state: 'Unresponsive. No pulse.', alarm: 'high',
+  { id: 'vf', name: 'Ventricular fibrillation', rhythm: 'vf', hr: null, spo2: null, bp: null, rr: 0, et: 0, pleth: 'flat', state: 'Unresponsive. No pulse.', sceneFor: { periop: 'On the table. Unresponsive. No pulse.' }, alarm: 'high',
     cue: 'Chaos with no real beats: shockable.', why: 'Chaotic, no beats to count, no pulse: a shockable arrest.', act: 'cprShock', actWhy: 'Compressions, then shock as soon as the pads are on.',
     near: ['vt', 'asystole', 'afib', 'artefact'], actNear: ['cprEpi', 'cardiovert', 'atropine', 'vagal', 'adenosine'] },
-  { id: 'asystole', name: 'Asystole', rhythm: 'flat', hr: 0, spo2: null, bp: null, rr: 0, et: 0, pleth: 'flat', state: 'Unresponsive. No pulse.', alarm: 'high',
+  { id: 'asystole', name: 'Asystole', rhythm: 'flat', hr: 0, spo2: null, bp: null, rr: 0, et: 0, pleth: 'flat', state: 'Unresponsive. No pulse.', sceneFor: { periop: 'On the table. Unresponsive. No pulse.' }, alarm: 'high',
     cue: 'Flat line, no pulse: not shockable.', why: 'A flat line and no pulse. There is nothing to shock.', act: 'cprEpi', actWhy: 'Not shockable: compressions and epinephrine, look for a cause.',
     near: ['vf', 'pea', 'brady', 'artefact'], actNear: ['cprShock', 'cardiovert', 'atropine', 'rate', 'vagal'] },
-  { id: 'pea', name: 'Pulseless electrical activity', rhythm: 'pea', hr: 64, spo2: null, bp: null, rr: 0, et: 0, pleth: 'flat', state: 'Unresponsive. No pulse.', alarm: 'high',
+  { id: 'pea', name: 'Pulseless electrical activity', rhythm: 'pea', hr: 64, spo2: null, bp: null, rr: 0, et: 0, pleth: 'flat', state: 'Unresponsive. No pulse.', sceneFor: { periop: 'On the table. Unresponsive. No pulse.' }, alarm: 'high',
     cue: 'Looks organised, but there is no pulse.', why: 'An organised rhythm on the screen, flat pleth, no pulse.', act: 'cprEpi', actWhy: 'Not shockable: compressions and epinephrine, look for a cause.',
     near: ['sinus', 'brady', 'artefact', 'asystole'], actNear: ['cprShock', 'cardiovert', 'atropine', 'watch', 'rate'] },
-  { id: 'hypox', name: 'Hypoxia', rhythm: 'sinus', hr: 114, spo2: 84, bp: [134, 82], rr: 28, et: 31, pleth: 'normal', state: 'Drowsy, blue lips, breathing fast', alarm: 'high',
+  { id: 'hypox', name: 'Hypoxia', rhythm: 'sinus', hr: 114, spo2: 84, bp: [134, 82], rr: 28, et: 31, pleth: 'normal', state: 'Drowsy, blue lips, breathing fast', sceneFor: { periop: 'Sedation case: drowsy, blue lips' }, alarm: 'high',
     cue: 'Clean pleth, low number: it is real.', why: 'Saturation in the 80s with a strong, clean pleth wave: believe it.', act: 'oxygen', actWhy: 'Oxygen and an open airway come before the reason.',
     near: ['artefact', 'hypot', 'sinus', 'afib'], actNear: ['reseat', 'watch', 'atropine', 'vagal', 'rate'] },
-  { id: 'hypot', name: 'Hypotension', rhythm: 'sinus', hr: 116, spo2: 95, bp: [74, 38], rr: 22, et: 28, pleth: 'small', state: 'Pale, clammy, slow to answer', alarm: 'high',
+  { id: 'hypot', name: 'Hypotension', rhythm: 'sinus', hr: 116, spo2: 95, bp: [74, 38], rr: 22, et: 28, pleth: 'small', state: 'Pale, clammy, slow to answer', sceneFor: { periop: 'Under local: pale, clammy, slow to answer' }, alarm: 'high',
     cue: 'Pressure is low. Heart is fast to compensate.', why: 'Low pressure, fast heart, small pleth wave: perfusion is failing.', act: 'pressure', actWhy: 'Restore the pressure while you look for the reason.',
     near: ['sinus', 'hypox', 'pea', 'brady'], actNear: ['atropine', 'vagal', 'cprShock', 'reseat', 'watch'] },
-  { id: 'artefact', name: 'Loose probe', rhythm: 'sinus', hr: 76, spo2: 83, bp: [124, 78], rr: 14, et: 37, pleth: 'noise', state: 'Chatting, pink, shivering', alarm: 'med',
+  { id: 'artefact', name: 'Loose probe', rhythm: 'sinus', hr: 76, spo2: 83, bp: [124, 78], rr: 14, et: 37, pleth: 'noise', state: 'Chatting, pink, shivering', sceneFor: { periop: 'On the table: chatting, pink, shivering' }, alarm: 'med',
     cue: 'Messy pleth, patient looks fine.', why: 'A ragged pleth with everything else normal: the number cannot be trusted.', act: 'probe', actWhy: 'Look at the patient first, then reseat the probe.',
     near: ['hypox', 'afib', 'vf', 'hypot'], actNear: ['oxygen', 'cprShock', 'vagal', 'atropine', 'pressure'] },
 ];
@@ -561,6 +576,274 @@ export function monitorModel(id, seed = 1) {
 export const LIMITS = { hr: [50, 120], spo2: [92, 101], sys: [90, 180], rr: [8, 26], et: [30, 50] };
 export const outOfRange = (k, v) => v == null ? false : v < LIMITS[k][0] || v > LIMITS[k][1];
 
+// ================================================================ 4. SURGICAL TIME-OUT (operating room nurse track)
+// Each item is the set of things the team reads out before the incision, as 4 to 6 cards. Either every card matches,
+// or exactly one card does not, and the learner taps it (or "All correct: proceed"). All wording here is this module's own.
+// The drill asks which card DOES NOT MATCH. It never says which document is the true one: a wristband that differs from the
+// paperwork may mean the paperwork belongs to someone else. The line after the answer says which card differs and to stop.
+//
+// How the card is decided, so no item has two fair answers:
+// - A fact printed on several cards (name, birth date, side, body part) differs on ONE card and is the same on at least
+//   THREE others. The name is on the wristband, the consent, the list, the allergy band and the imaging; the birth date on
+//   the wristband, the consent, the list and the imaging; side and body part on the consent, the list, the site mark, the
+//   imaging and the implant. Such a fault is only built when four cards that carry the fact are on show. A different
+//   procedure always means a different body part, so the other cards settle which of consent and list is the odd one.
+// - A fault that lives on one card belongs to that card: consent not signed, site not marked, implant not in the room,
+//   antibiotic not given, antibiotic given more than ABX_WINDOW minutes before the incision.
+// - The allergy is printed on the allergy band and on the list, and those two always agree. When it names the antibiotic
+//   that was given, the antibiotic card is the one that does not match (only built with the allergy band on show).
+// - An allergy is only ever a clash when it names the same drug. A patient with a penicillin allergy always has
+//   clindamycin, never a cephalosporin, so nothing turns on cross-reaction between drug families.
+//
+// No tells: the cards on show are chosen first and do not depend on the fault. Then the card that differs is drawn from
+// the cards on show, each as likely as the next, and only then a fault that card can carry. So no kind of card and no
+// position on the board is a better blind guess than any other (the tests measure this).
+export const ABX_WINDOW = 60;   // minutes before the incision; 60 itself is on time
+export const ABX_ON_TIME = [15, 55], ABX_EARLY = [65, 120];   // the gaps that are dealt keep clear of the line, so no item turns on a minute
+export const clockMin = s => { const m = /^(\d\d):(\d\d)$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };
+// Minutes from the dose to the incision, both as "HH:MM" on the same day. null when either is missing.
+export const abxGap = (given, incision) => { const g = clockMin(given), i = clockMin(incision); return g == null || i == null ? null : i - g; };
+export const abxOnTime = (given, incision) => { const gap = abxGap(given, incision); return gap != null && gap >= 0 && gap <= ABX_WINDOW; };
+const two = n => String(n).padStart(2, '0');
+const hhmm = m => two(Math.floor(m / 60)) + ':' + two(m % 60);
+
+// Invented people. Each entry is a pair of names that are easy to mix up; a name fault swaps one half for the other.
+// The *_FROM lists give each pair a rough language group. A first name is only ever joined to a surname from a DIFFERENT
+// group, which makes a chance match with a well-known person unlikely, and TO_NAME_BLOCK lists the pairs that are never dealt.
+export const TO_FIRST = [['Amara', 'Amaka'], ['Daniel', 'David'], ['Maria', 'Marie'], ['Omar', 'Omari'], ['Mei', 'Mai'], ['Sara', 'Zara'], ['Jon', 'Joan'], ['Luis', 'Luisa'],
+  ['Priya', 'Riya'], ['Kofi', 'Kojo'], ['Elena', 'Helena'], ['Marek', 'Marko'], ['Aisha', 'Aliya'], ['Tomas', 'Tobias'], ['Yuki', 'Yuko'], ['Hana', 'Hanna'],
+  ['Noor', 'Nora'], ['Ivan', 'Ian'], ['Leila', 'Leona'], ['Carlos', 'Carlo'], ['Grace', 'Gracie'], ['Samir', 'Samira'], ['Ruth', 'Rita'], ['Nia', 'Mia']];
+export const TO_FIRST_FROM = 'af en es ar as en en es as af es eu ar eu as as ar eu ar es en ar en en'.split(' ');
+export const TO_LAST = [['Okafor', 'Okoro'], ['Johnson', 'Johnston'], ['Hansen', 'Hanson'], ['Reyes', 'Rojas'], ['Khan', 'Kahn'], ['Garcia', 'Garza'], ['Morris', 'Morrison'], ['Tanaka', 'Tanabe'],
+  ['Haddad', 'Hamdan'], ['Kowalski', 'Kowalczyk'], ['Tran', 'Trang'], ['Petrov', 'Popov'], ['Mensah', 'Menon'], ['Clarke', 'Clark'], ['Ahmed', 'Ahmadi'], ['Lindqvist', 'Lindgren'],
+  ['Romero', 'Romano'], ['Bianchi', 'Bianco'], ['Sato', 'Saito'], ['Mwangi', 'Mwale'], ['Fraser', 'Frazier'], ['Costa', 'Acosta'], ['Novak', 'Nowak'], ['Singh', 'Sinha']];
+export const TO_LAST_FROM = 'af en eu es as es en as ar eu as eu af en ar eu es es as af en es eu as'.split(' ');
+export const TO_NAME_BLOCK = ['Samira Ahmed', 'Carlos Acosta', 'David Johnston', 'Luis Garcia', 'Sara Ahmed', 'Sara Khan', 'Noor Khan', 'Joan Garcia', 'Mia Hansen',
+  'David Hanson', 'David Kahn', 'David Novak', 'Ivan Garcia', 'Ivan Romero', 'Luis Kahn', 'Omari Johnson'];
+const TO_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Allergies that never clash with anything on the cards. No antibiotics here, on purpose (see the rules above).
+export const TO_ALLERGENS = ['Latex', 'Codeine', 'Morphine', 'Aspirin', 'Ibuprofen', 'Adhesive tape'];
+// Antibiotics taught with the 60-minute window. (Ones with a longer window, such as vancomycin, are left out.)
+// Clindamycin is what a patient with a penicillin allergy gets, and it is dealt to nobody else.
+export const TO_ABX = [{ drug: 'Cefazolin', dose: '2 g' }, { drug: 'Cefazolin', dose: '2 g' }, { drug: 'Cefazolin', dose: '2 g' }, { drug: 'Cefuroxime', dose: '1.5 g' }];
+export const TO_PEN = 'Penicillin', TO_ABX_PEN = { drug: 'Clindamycin', dose: '900 mg' };
+// Every procedure has a side and a body part that can be seen and marked.
+// image: what is on the screen, where one is usual. implant: what must be in the room. abx: an antibiotic before incision is usual.
+// born: the birth years dealt for it, so nobody of twenty has a joint replaced or a cataract out.
+export const TO_PROCS = [
+  { op: 'knee replacement', part: 'knee', image: 'X-ray', implant: 'Knee implant set', abx: true, born: [1940, 1972] },
+  { op: 'hip replacement', part: 'hip', image: 'X-ray', implant: 'Hip implant set', abx: true, born: [1938, 1970] },
+  { op: 'shoulder replacement', part: 'shoulder', image: 'X-ray', implant: 'Shoulder implant set', abx: true, born: [1940, 1970] },
+  { op: 'knee arthroscopy', part: 'knee', image: 'MRI scan', born: [1962, 2004] },
+  { op: 'ankle fracture repair', part: 'ankle', image: 'X-ray', implant: 'Plate and screws', abx: true, born: [1945, 2004] },
+  { op: 'wrist fracture repair', part: 'wrist', image: 'X-ray', implant: 'Plate and screws', abx: true, born: [1942, 2004] },
+  { op: 'carpal tunnel release', part: 'wrist', born: [1950, 1992] },
+  { op: 'eye cataract removal', part: 'eye', implant: 'Lens implant', born: [1938, 1964] },
+  { op: 'groin hernia repair', part: 'groin', implant: 'Hernia mesh', abx: true, born: [1945, 2000] },
+  { op: 'breast lump removal', part: 'breast', image: 'Scan', born: [1950, 2000] },
+  { op: 'bunion removal', part: 'foot', image: 'X-ray', born: [1955, 1995] },
+];
+export const TO_CARDS = { band: 'Wristband', consent: 'Consent form', list: 'Operating list', site: 'Site mark', allergy: 'Allergy band', abx: 'Antibiotic', imaging: 'Imaging', implant: 'Implant' };
+export const TO_PROCEED = 'All correct: proceed';
+export const TO_ASK = 'Tap the card that does not match.';
+// Shown once in practice, the first time the card is on the board.
+export const TO_GLOSS = { list: 'Operating list: the plan of today’s cases.' };
+const TO_ORDER = Object.keys(TO_CARDS), TO_CORE = ['band', 'consent', 'list'];
+const NAME_ON = ['band', 'consent', 'list', 'allergy', 'imaging'], DOB_ON = ['band', 'consent', 'list', 'imaging'], SIDE_ON = ['consent', 'list', 'site', 'imaging', 'implant'];
+// name: the debrief heading. cue: the practice hint (ten words or fewer). todo: the one line on what to do.
+// on: the cards the fault can sit on. carriers: the cards that print the fact; four of them must be on show (three that match, one that does not).
+// beside: a card that must also be on show. w: how often it is chosen for a card it fits.
+// need: the cards put on show when this fault is asked for by name ('pair' = two more cards that carry the side).
+export const TIMEOUT = [
+  { id: 'to-side', name: 'Side does not match', on: SIDE_ON, carriers: SIDE_ON, w: 7, need: 'pair', cue: 'Read the side on every card.', todo: 'Stop. No incision until the team has settled the side.' },
+  { id: 'to-proc', name: 'Procedure does not match', on: ['consent', 'list'], carriers: SIDE_ON, w: 2, need: 'pair', cue: 'Read the procedure on the consent and the list.', todo: 'Stop. No incision until the team has settled the procedure.' },
+  { id: 'to-name', name: 'Name does not match', on: NAME_ON, carriers: NAME_ON, w: 1, need: [], cue: 'Read the name on every card.', todo: 'Stop: check who this patient is.' },
+  { id: 'to-dob', name: 'Birth date does not match', on: DOB_ON, carriers: DOB_ON, w: 1, need: ['imaging'], cue: 'Read the birth date on every card.', todo: 'Stop: check who this patient is.' },
+  { id: 'to-mark', name: 'Site not marked', on: ['site'], w: 2, need: ['site'], cue: 'Look for the mark on the patient.', todo: 'Stop. It should be marked before the patient comes in. The surgeon marks it now.' },
+  { id: 'to-consent', name: 'Consent not signed', on: ['consent'], w: 2, need: [], cue: 'Look for the signature.', todo: 'Stop. No incision without a signed consent.' },
+  { id: 'to-allergy', name: 'Allergy to the antibiotic', on: ['abx'], beside: 'allergy', w: 4, need: ['allergy', 'abx'], cue: 'Read the allergy. Then read the antibiotic.', todo: 'Stop. Tell the team now and watch for a reaction.' },
+  { id: 'to-nogiven', name: 'Antibiotic not given', on: ['abx'], w: 1, need: ['abx'], cue: 'Check the antibiotic has gone in.', todo: 'Stop. Say it now: the antibiotic goes in before the incision.' },
+  { id: 'to-early', name: 'Antibiotic too early', on: ['abx'], w: 1, need: ['abx'], cue: 'Antibiotic: within 60 minutes before the incision.', todo: 'Stop. Say it now. The team decides on another dose.' },
+  { id: 'to-implant', name: 'Implant not in the room', on: ['implant'], w: 5, need: ['implant'], cue: 'Check the implant is in the room.', todo: 'Stop. No incision until the implant is in the room.' },
+];
+export const TIMEOUT_OK = { id: 'to-ok', name: 'All correct', cue: 'Read each card against the others.', todo: 'Proceed.' };
+const TO_PAIRS = [['site', 'imaging'], ['site', 'imaging'], ['site', 'implant'], ['imaging', 'implant']];
+const TO_SPARE = [...Array(9).fill('site'), ...Array(7).fill('abx'), ...Array(6).fill('implant'), 'imaging', 'imaging', 'allergy', 'allergy'];
+// How likely each card on show is to be the one that differs, against the others. Close to even; the antibiotic and the
+// implant a little more, so those faults come up about once a round, and never enough to make either a good blind guess.
+const TO_ODDS = { band: 3, consent: 6, list: 5, site: 7, allergy: 3, abx: 8, imaging: 4, implant: 7 };
+export const TIMEOUT_SHARE = 1 / 4;   // about one item in four is all correct
+// Can this fault sit on this card, with these cards on show, and leave one fair answer?
+export const faultFits = (fault, card, ids) => { const f = TIMEOUT.find(t => t.id === fault);
+  return !!f && f.on.includes(card) && ids.includes(card) && (!f.carriers || ids.filter(k => f.carriers.includes(k)).length >= 4) && (!f.beside || ids.includes(f.beside)); };
+
+const dobText = (d, m, y) => two(d) + ' ' + TO_MONTHS[m] + ' ' + y;
+// A birth date that is easy to misread for the real one: day digits swapped, a look-alike month, or year digits swapped.
+function nearDob(r, d, m, y) {
+  const how = int(r, 0, 2);
+  if (how === 0) { const sw = (d % 10) * 10 + Math.floor(d / 10); return dobText(sw !== d && sw >= 1 && sw <= 28 ? sw : d <= 18 ? d + 10 : d - 10, m, y); }
+  if (how === 1) { const look = { 0: 5, 5: 6, 6: 5, 2: 4, 4: 2 }; return dobText(d, look[m] != null ? look[m] : (m + 1) % 12, y); }
+  const sw = Math.floor(y / 100) * 100 + (y % 10) * 10 + Math.floor(y % 100 / 10);
+  return dobText(d, m, sw !== y && sw >= 1930 && sw <= 2008 ? sw : y >= 1970 ? y - 10 : y + 10);
+}
+// years: [first, last] birth year for the procedure.
+function person(r, years) {
+  let name, nearName;
+  for (let tries = 0; tries < 60; tries++) {
+    const fk = int(r, 0, TO_FIRST.length - 1), from = TO_LAST.map((_, k) => k).filter(k => TO_LAST_FROM[k] !== TO_FIRST_FROM[fk]), lk = pick(r, from);
+    const f = TO_FIRST[fk], l = TO_LAST[lk], fi = int(r, 0, 1), li = int(r, 0, 1);
+    name = f[fi] + ' ' + l[li]; nearName = r() < 0.5 ? f[1 - fi] + ' ' + l[li] : f[fi] + ' ' + l[1 - li];
+    if (!TO_NAME_BLOCK.includes(name) && !TO_NAME_BLOCK.includes(nearName)) break;
+  }
+  const d = int(r, 1, 28), m = int(r, 0, 11), y = int(r, years[0], years[1]);
+  return { name, nearName, dob: dobText(d, m, y), nearDob: nearDob(r, d, m, y), mrn: String(int(r, 100000, 999999)) };
+}
+const cardFits = (p, k) => k === 'imaging' ? !!p.image : k === 'implant' ? !!p.implant : k === 'abx' ? !!p.abx : true;
+// type: a TIMEOUT id, 'to-ok', or 'to-any' (some fault). Left out, one item in four is all correct.
+// avoid: fault ids to pass over when the chosen card can carry another one (a round uses it so that it does not repeat itself).
+export function genTimeout(r, type, avoid) {
+  const pinned = TIMEOUT.find(t => t.id === type) || null, faulty = pinned || type === 'to-any' ? true : type === 'to-ok' ? false : r() >= TIMEOUT_SHARE;
+  // The cards on show: the three that are always there, a fourth that carries the name, then others up to 4 to 6 in all.
+  // Only a fault asked for by name has a say in this.
+  const need = !pinned ? [] : pinned.need === 'pair' ? pick(r, TO_PAIRS) : pinned.need;
+  const proc = pick(r, TO_PROCS.flatMap(p => need.every(k => cardFits(p, k)) ? Array(p.image && p.implant ? 3 : p.abx ? 2 : 1).fill(p) : []));
+  const extras = need.slice();
+  if (!extras.includes('imaging') && !extras.includes('allergy')) extras.push(proc.image ? 'imaging' : 'allergy');
+  const want = Math.max(extras.length, pick(r, [1, 2, 2, 3, 3, 3, 3]));
+  for (const k of shuffle(r, TO_SPARE)) { if (extras.length >= want) break; if (cardFits(proc, k) && !extras.includes(k)) extras.push(k); }
+  if (extras.includes('abx') && !extras.includes('allergy') && extras.length < 3 && r() < 0.7) extras.push('allergy');   // the allergy band is often beside the antibiotic
+  const ids = shuffle(r, TO_ORDER.filter(k => TO_CORE.includes(k) || extras.includes(k)));   // no fixed places, so no place on the board is a better guess
+  // The card that differs: any card on show, each as likely as the next. Then a fault that card can carry.
+  let bad = null, id = 'to-ok';
+  if (pinned) { id = pinned.id; bad = pick(r, ids.filter(k => faultFits(id, k, ids))); }
+  else if (faulty) {
+    let pool = [];
+    for (let tries = 0; tries < 4 && !pool.length; tries++) {   // a card whose only faults have all been used up in this round is drawn again, a few times at most
+      bad = pick(r, ids.flatMap(k => Array(TO_ODDS[k]).fill(k)));
+      const fits = TIMEOUT.filter(t => faultFits(t.id, bad, ids)), fresh = fits.filter(t => !(avoid && avoid.has(t.id)));
+      pool = fresh.length || tries === 3 ? (fresh.length ? fresh : fits) : [];
+    }
+    id = pick(r, pool.flatMap(t => Array(t.w).fill(t.id)));
+  }
+  const def = id === 'to-ok' ? TIMEOUT_OK : TIMEOUT.find(t => t.id === id);
+  const who = person(r, proc.born), side = r() < 0.5 ? 'LEFT' : 'RIGHT', other = side === 'LEFT' ? 'RIGHT' : 'LEFT';
+  const plain = r() < 0.5 ? null : r() < 0.28 ? TO_PEN : pick(r, TO_ALLERGENS), cef = pick(r, TO_ABX), incision = 5 * int(r, 90, 198);
+  const rx = id === 'to-allergy' ? cef : plain === TO_PEN ? TO_ABX_PEN : cef, allergy = id === 'to-allergy' ? rx.drug : plain;
+  const gap = id === 'to-early' ? int(r, ABX_EARLY[0], ABX_EARLY[1]) : int(r, ABX_ON_TIME[0], ABX_ON_TIME[1]);
+  const C = {
+    band: { name: who.name, dob: who.dob, mrn: who.mrn },
+    consent: { name: who.name, dob: who.dob, side, op: proc.op, part: proc.part, signed: true },
+    list: { name: who.name, dob: who.dob, side, op: proc.op, part: proc.part, allergy },
+    site: { marked: true, side, part: proc.part },
+    allergy: { name: who.name, allergy },
+    abx: { drug: rx.drug, dose: rx.dose, given: hhmm(incision - gap), incision: hhmm(incision) },
+    imaging: { what: proc.image, name: who.name, dob: who.dob, side, part: proc.part },
+    implant: { what: proc.implant, side, part: proc.part, inRoom: true },
+  };
+  // The reason names the card that differs and what it says. It does not say which card is right.
+  const say = k => k === 'imaging' ? 'The ' + (proc.image === 'Scan' ? 'scan' : proc.image) : { band: 'The wristband', consent: 'The consent form', list: 'The operating list', site: 'The site mark', allergy: 'The allergy band', abx: 'The antibiotic', implant: 'The implant' }[k];
+  const odd = bad ? say(bad) + ' does not match the other cards: ' : '';
+  let why = 'Every card matches.';
+  if (id === 'to-side') { C[bad].side = other; why = `${odd}it says ${other}, they say ${side}.`; }
+  if (id === 'to-proc') { const o = pick(r, TO_PROCS.filter(p => p.part !== proc.part)); C[bad].op = o.op; C[bad].part = o.part; why = `${odd}it says ${o.op}.`; }
+  if (id === 'to-name') { C[bad].name = who.nearName; why = `${odd}it says ${who.nearName}.`; }
+  if (id === 'to-dob') { C[bad].dob = who.nearDob; why = `${odd}born ${who.nearDob}.`; }
+  if (id === 'to-mark') { C.site.marked = false; why = 'The site mark is missing: no mark on the patient.'; }
+  if (id === 'to-consent') { C.consent.signed = false; why = 'The consent form is not signed.'; }
+  if (id === 'to-allergy') why = `The antibiotic does not match the allergy band and the list: ${rx.drug} allergy.`;
+  if (id === 'to-nogiven') { C.abx.given = null; why = 'The antibiotic has not been given.'; }
+  if (id === 'to-early') why = `The antibiotic was given ${gap} minutes before the incision. The limit is ${ABX_WINDOW}.`;
+  if (id === 'to-implant') { C.implant.inRoom = false; why = 'The implant is not in the room.'; }
+  const cards = ids.map(k => Object.assign({ id: k, title: k === 'imaging' ? proc.image : TO_CARDS[k] }, C[k]));
+  return { kind: 'timeout', id, name: def.name, title: def.name, cards, answer: bad ? ids.indexOf(bad) : -1, right: bad ? cards[ids.indexOf(bad)].title : TO_PROCEED, why, todo: def.todo, cue: def.cue, pts: 1 };
+}
+// k: the card tapped, or -1 for "All correct: proceed".
+export const checkTimeout = (item, k) => Number.isInteger(k) && k === item.answer;
+
+// ================================================================ 5. THE COUNT (operating room nurse track)
+// One kind of item per count sheet: what was opened, what was added, and where each one is at closing.
+// The learner types how many are unaccounted for (0 when the count is correct). When something is missing a second
+// question asks for one step. The order taught here: say it and stop the closure, count again, search, and if it is still
+// missing take an X-ray before the patient leaves the room. Each question states what has already been done.
+// Its three wrong options always include at least one REAL step at the wrong time (a later step, or the X-ray put off
+// until recovery), so the right one cannot be picked out as the only sensible line; the rest are things that are never
+// right. A step that some teams would defend at that point is never offered as wrong: nothing already done, "Recount" and
+// "Search" never against each other, and no "Recount" against telling the surgeon first.
+// Numbers stay small enough for mental arithmetic: at most 40 to find, 2 or 3 numbers to add at closing.
+// places: [label, 'few' | 'rest'] for kinds counted in two places. bag: sponges are also bagged off the field in this many.
+// xray: false where an X-ray is not the sure next step (small needles may not show), so that question is not asked.
+const CT_LOOSE = 'Loose on the field', CT_BUCKET = 'In the kick bucket', CT_BAGS = 'In counter bags', CT_BOX = 'In the needle box', CT_ON = 'On the field', CT_OFF = 'Off the field, in the room';
+export const COUNT_KITS = [
+  { id: 'lap', cls: 'Sponges', name: 'Lap sponges', unit: 'lap sponges', open: [10, 15, 20], add: [0, 5, 5, 10], bag: 5 },
+  { id: 'gauze', cls: 'Sponges', name: 'Gauze sponges', unit: 'gauze sponges', open: [10, 20, 30], add: [0, 10, 10], bag: 10 },
+  { id: 'needle', cls: 'Sharps', name: 'Suture needles', unit: 'needles', open: [4, 5, 6, 8, 10], add: [0, 1, 2, 3, 4], places: [[CT_LOOSE, 'few'], [CT_BOX, 'rest']], xray: false },
+  { id: 'blade', cls: 'Sharps', name: 'Blades', unit: 'blades', open: [2, 3, 4], add: [0, 1, 2], places: [[CT_LOOSE, 'few'], [CT_BOX, 'rest']] },
+  { id: 'clamp', cls: 'Instruments', name: 'Clamps', unit: 'clamps', open: [12, 16, 20, 24], add: [0, 2, 4], places: [[CT_ON, 'rest'], [CT_OFF, 'few']] },
+  { id: 'retractor', cls: 'Instruments', name: 'Retractors', unit: 'retractors', open: [4, 6, 8], add: [0, 1, 2], places: [[CT_ON, 'rest'], [CT_OFF, 'few']] },
+];
+// A few words on each place a sheet can name. Practice shows each one the first time it comes up in a round.
+export const COUNT_GLOSS = {
+  [CT_LOOSE]: 'Field: the sterile area at the wound.', [CT_ON]: 'Field: the sterile area at the wound.',
+  [CT_BUCKET]: 'Kick bucket: bin for used sponges.', [CT_BAGS]: 'Counter bags: pockets for used sponges.',
+  [CT_BOX]: 'Needle box: for used needles and blades.', [CT_OFF]: 'Off the field: dropped or passed off.',
+};
+export const COUNT_ACTS = {
+  tell: 'Tell the surgeon, stop closing', recount: 'Recount', search: 'Search field and floor', xray: 'X-ray before leaving the room',
+  // real steps, but not next: the X-ray put off, and the paperwork
+  xlater: 'X-ray later, in recovery', report: 'Write the incident report',
+  // never right
+  carry: 'Keep closing, look later', later: 'Report it after the case', fix: 'Change the sheet to match', sign: 'Record the count as correct',
+};
+export const COUNT_NEVER = ['carry', 'later', 'fix', 'sign'];
+export const COUNT_ORDER = 'Tell the surgeon and stop closing. Recount. Search. X-ray if still missing.';
+// now: what has already happened. q: the question. act: the one right step.
+// real: real steps that are wrong at this point (one is always offered). never: never-right options that may fill the rest.
+export const COUNT_STAGES = [
+  { id: 'ct-tell', act: 'tell', now: 'The count is short.', q: 'FIRST thing you do?', real: ['search', 'xray'], never: ['carry', 'later', 'fix'], why: 'Say it out loud at once. Closing stops while the team looks.' },
+  { id: 'ct-recount', act: 'recount', now: 'Surgeon told. Closing has stopped.', q: 'What next?', real: ['xray', 'report'], never: ['carry', 'fix', 'sign'], why: 'Count again, together and out loud, before anything else.' },
+  { id: 'ct-search', act: 'search', now: 'Surgeon told. The recount is still short.', q: 'What next?', real: ['xray', 'report'], never: ['carry', 'fix', 'sign'], why: 'Look in the wound, on the field, on the floor and in the bins.' },
+  { id: 'ct-xray', act: 'xray', now: 'Surgeon told. Recount and search done. Still missing.', q: 'What next?', real: ['xlater', 'report'], never: ['carry', 'fix', 'sign'], why: 'The X-ray comes before the patient leaves the room, not after.' },
+];
+const CT_DECK = ['ct-tell', 'ct-tell', 'ct-tell', 'ct-search', 'ct-xray', 'ct-recount'];
+export const COUNT_SHARE = 1 / 3;   // about one item in three has a correct count
+export const COUNT_CUE = 'Opening plus added. Take away all you can find.';
+function makeCount(r, kit, id) {
+  if (id === 'ct-xray' && kit.xray === false) id = 'ct-tell';
+  const stage = COUNT_STAGES.find(s => s.id === id) || null;
+  const open = pick(r, kit.open), added = pick(r, kit.add), total = open + added, missing = stage ? Math.min(total - 1, pick(r, [1, 1, 1, 2])) : 0, found = total - missing;
+  let rows;
+  if (kit.bag) {   // sponges: full bags off the field, the rest split between the field and the kick bucket
+    const bags = kit.bag * Math.max(0, Math.floor(found / kit.bag) - int(r, 0, 1)), rest = found - bags, field = int(r, 0, Math.min(rest, 4));
+    rows = [[CT_LOOSE, field], [CT_BUCKET, rest - field]]; if (bags) rows.push([CT_BAGS, bags]);
+  } else { const few = int(r, 0, Math.min(found, 3)); rows = kit.places.map(([label, how]) => [label, how === 'few' ? few : found - few]); }
+  const work = [added ? `${open} + ${added} = ${total} to find` : `${open} to find`, `${rows.map(x => x[1]).join(' + ')} = ${found} found`, missing ? `${total} − ${found} = ${missing} unaccounted for` : `${total} − ${found} = 0. The count is correct.`];
+  const it = { kind: 'count', id: stage ? stage.id : 'ct-ok', name: kit.name + ', ' + (missing ? missing + ' missing' : 'count correct'), title: kit.name, kit: kit.id, cls: kit.cls, open, added, rows, total, found, missing,
+    asks: [ask('missing', 'Unaccounted for', kit.unit, missing)], work, cue: COUNT_CUE, pts: stage ? 2 : 1, actions: null };
+  if (stage) {   // one real step at the wrong time for certain, then two more from everything else that is wrong here
+    const real = pick(r, stage.real), wrong = [real].concat(shuffle(r, stage.real.filter(k => k !== real).concat(stage.never)).slice(0, 2));
+    Object.assign(it, { now: stage.now, q: stage.q, act: stage.act, actWhy: stage.why, actions: options(r, stage.act, wrong, k => COUNT_ACTS[k]) });
+  }
+  return it;
+}
+// pin: a COUNT_STAGES id or 'ct-ok'. Left out, one item in three is a correct count.
+export function genCount(r, pin) {
+  const id = pin === 'ct-ok' || COUNT_STAGES.some(s => s.id === pin) ? pin : r() < COUNT_SHARE ? 'ct-ok' : pick(r, CT_DECK);
+  return makeCount(r, pick(r, COUNT_KITS), id);
+}
+// The typed number is right only when it is exactly the number unaccounted for. 0 is an answer here.
+export const checkCount = (item, v) => Number.isInteger(v) && v === item.missing;
+// A round of either drill: the share of all-correct items is fixed (2 or 3 in 10 for the time-out, 3 or 4 in 10 for the count).
+// Count questions and kits are dealt from shuffled decks, and a time-out fault that has come up twice is passed over
+// where the card allows, so a round does not repeat itself.
+function dealRound(drill, r, n, pin) {
+  const share = drill === 'timeout' ? TIMEOUT_SHARE : COUNT_SHARE, nOk = Math.floor(n * share) + (r() < (n * share) % 1 ? 1 : 0);
+  const clean = shuffle(r, Array.from({ length: n }, (_, i) => i < nOk)); let deck = [], kits = []; const used = {};
+  const deal = () => { if (!deck.length) deck = shuffle(r, CT_DECK); return deck.pop(); };
+  return clean.map(ok => {
+    if (drill === 'timeout') { const it = genTimeout(r, pin || (ok ? 'to-ok' : 'to-any'), new Set(Object.keys(used).filter(k => used[k] >= 2))); used[it.id] = (used[it.id] || 0) + 1; return it; }
+    const id = pin || (ok ? 'ct-ok' : deal()); if (!kits.length) kits = shuffle(r, COUNT_KITS); return makeCount(r, kits.pop(), id); });
+}
+
 // ================================================================ rounds and questions
 function options(r, right, near, text, n = 4) {
   const seen = new Set([text(right)]), opts = [{ id: right, text: text(right), correct: true }];
@@ -576,6 +859,8 @@ export function buildQuestion(drill, id, track, r) {
 export function genRound(drill, track, seed, opts = {}) {
   const r = rng(seed), n = opts.n || ROUND;
   if (!TRACKS.some(t => t.id === track)) track = 'anesthesia';
+  track = trackForDrill(drill, track);   // a drill asked for on a track that does not list it is played on one that does
+  if (drill === 'timeout' || drill === 'count') { const ids = drill === 'timeout' ? TIMEOUT.map(t => t.id).concat('to-ok') : COUNT_STAGES.map(t => t.id).concat('ct-ok'); return dealRound(drill, r, n, ids.includes(opts.pin) ? opts.pin : null).map(it => Object.assign(it, { track })); }
   if (drill === 'dose') {
     const out = []; let fams = [];
     for (let i = 0; i < n; i++) { if (!fams.length) fams = shuffle(r, DOSE_FAMILIES[track]); out.push(genDose(track, r, opts.pin && GEN[opts.pin] ? opts.pin : fams.pop())); }
@@ -585,5 +870,5 @@ export function genRound(drill, track, seed, opts = {}) {
   let ids = shuffle(r, set.map(x => x.id)); while (ids.length < n) ids = ids.concat(shuffle(r, set.map(x => x.id)));
   return ids.slice(0, n).map(id => buildQuestion(drill, pin || id, track, r));
 }
-export const drillOfPattern = id => CAPNO.some(x => x.id === id) ? 'capno' : MONITOR.some(x => x.id === id) ? 'monitor' : GEN[id] ? 'dose' : null;
+export const drillOfPattern = id => CAPNO.some(x => x.id === id) ? 'capno' : MONITOR.some(x => x.id === id) ? 'monitor' : GEN[id] ? 'dose' : id === 'to-ok' || TIMEOUT.some(x => x.id === id) ? 'timeout' : id === 'ct-ok' || COUNT_STAGES.some(x => x.id === id) ? 'count' : null;
 export const trackOfFamily = fam => Object.keys(DOSE_FAMILIES).find(t => DOSE_FAMILIES[t].includes(fam)) || null;
