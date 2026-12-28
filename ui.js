@@ -433,7 +433,7 @@
   const rot = (node, deg, cx, cy) => node.setAttribute('transform', `rotate(${deg} ${cx} ${cy})`);
   function render(now) {
     ngEls.forEach(([e, fn]) => { e.textContent = fn(); });
-    if (sel && performance.now() > sel.until) sel = null;
+    if (sel && performance.now() > sel.until && !(dial.cur && dial.cur.done)) sel = null;
     QK.forEach((k, i) => { const on = k.on(), s = sel && sel.k === k; qkEls[i].querySelector('.v').textContent = k.fmt(s ? sel.val : k.get()); qkEls[i].classList.toggle('off', !on); qkEls[i].classList.toggle('sel', !!s); });
     const al = sorted(), bar = $('alarmmsg');
     bar.className = al[0] ? al[0].pri : '';

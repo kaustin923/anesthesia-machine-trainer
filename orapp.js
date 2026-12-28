@@ -205,13 +205,13 @@ function tick(dt) {
   if (pt.macFrac >= 0.5) mark('volatile');
   if (pt.fascT > 0 && pt.Ce.succinylcholine > 0.12 && !S.flags.fasc) { S.flags.fasc = true; say('Fasciculations ripple from the face down to the feet.'); }
   if (pt.block > 0.5 && pt.conscious && pt.hypAhead < 1 && !S.flags.awake) { S.flags.awake = true; pt.stim = Math.max(pt.stim, 0.9); say('Heart rate and pressure are climbing. The patient is paralysed but not asleep.', 'bad'); }
-  if (pt.block > 0.5 && pt.conscious && !S.wake) S.awakePar += dt;   // awake and unable to move before or during laryngoscopy
+  if (pt.block > 0.5 && pt.conscious && pt.hypAhead < 1 && !S.wake) S.awakePar += dt;   // awake and unable to move before or during laryngoscopy
   if (S.rrSeen !== sim.rr) { if (S.rrSeen != null) S.rrT = sim.t; S.rrSeen = sim.rr; }
   if (S.mode === 'guided' && !S.quiet) { S.gAcc += dt; if (S.gAcc >= 0.25) { const d = S.gAcc; S.gAcc = 0; guideStep(d); } }
   if (S.intubated === 'ett' && sim.mode === 'vent' && mark('vent')) { S.incisionAt = sim.t + 150; say("Surgeon: 'Prepping now. Incision in about two minutes. Antibiotic in?'"); }
   if (S.incisionAt && sim.t >= S.incisionAt && !has('incision')) {
     // Guided: the surgeon does not cut until the antibiotic step has been on offer for a minute of the learner's own time.
-    if (S.mode === 'guided' && !S.quiet && !has('d_cefazolin') && S.abxReal < 60) { if (!S.flags.abxAsk && S.g && S.g.id === 'abx') { S.flags.abxAsk = 1; say("Surgeon: 'Ready when you are. Is the antibiotic in?'"); } }
+    if (S.mode === 'guided' && !S.quiet && !has('d_cefazolin') && S.abxReal < 60 && (S.incWait = (S.incWait || 0) + dt / (S.speed || 1)) < 240) { if (!S.flags.abxAsk && S.g && S.g.id === 'abx') { S.flags.abxAsk = 1; say("Surgeon: 'Ready when you are. Is the antibiotic in?'"); } }
     else { mark('incision'); pt.surg = 0.4; S.endAt = sim.t + 100; S.snap.abxBeforeIncision = has('d_cefazolin'); say("Surgeon: 'Incision.'"); }
   }
   if (S.opts.fault && has('vent') && !S.fault && sim.t > S.ev.vent + 60) { const pool = FAULTS.filter(f => !['o2sensor', 'ett', 'crossover'].includes(f.id)); const f = pool[Math.floor(Math.random() * pool.length)]; f.apply(sim); S.fault = { f, t0: sim.t }; }
@@ -323,13 +323,13 @@ const A = {
     const d = DRUGS[drug], rg = range(drug); if (!(amount > 0)) return;
     if (S.mode === 'guided' && !S.quiet) {   // Guided stops the mistakes that end a first case before it starts; Test mode lets them happen
       const sleep = drug === 'propofol', nmb = drug === 'rocuronium' || drug === 'succinylcholine', sed = drug === 'midazolam' || drug === 'fentanyl' || drug === 'lidocaine';
-      const no = !has('monitors') && (sleep || nmb || sed) || !has('preox') && !has('d_propofol') && (sleep || nmb) ? 'Not yet. Monitors and oxygen first.' : nmb && !has('d_propofol') ? 'Not yet. Propofol first.' : amount > rg.hi * 3 ? overText(amount, rg) : '';
+      const no = !has('monitors') && (sleep || nmb || sed) || !has('preox') && !has('d_propofol') && (sleep || nmb) ? 'Not yet. Monitors and oxygen first.' : nmb && !has('d_propofol') ? 'Not yet. Propofol first.' : drug !== 'sugammadex' && amount > rg.hi * 3 ? overText(amount, rg) : '';
       if (no) { ui.drugNote = { k: drug, text: no }; sfx.bad(); return say(no, 'bad'); }
     }
     if (amount > rg.hi * 2) S.bigDose.push({ drug, amount });
     if (mark('d_' + drug)) S.snap['first_' + drug] = { amount, eto2: sim.m.eto2 || sim.lung.o2 * 100, monitors: has('monitors'), mv: has('mv'), loc: has('locCheck'), mask: S.maskOn };
     if (S.wake && (drug === 'sugammadex' || drug === 'neostigmine')) { const w = S.wake; if (w.revAt == null) { w.revAt = sim.t; w.nRev = S.pt.tof; } else w.rev2 = sim.t; }
-    const light = drug === 'propofol' && lightNow() && amount <= rg.lo; S.pt.give(drug, amount); if (light) S.pt.given[S.pt.given.length - 1].light = true;   // a top-up for a fading first dose is not part of the induction dose
+    const light = drug === 'propofol' && amount <= topUp() * 2 && (lightNow() || S.pt.conscious && S.pt.block > 0.3 && !S.wake && sim.t - S.ev.d_propofol > 120); S.pt.give(drug, amount); if (light) S.pt.given[S.pt.given.length - 1].light = true;   // a top-up for a fading first dose is not part of the induction dose
     if (drug === 'propofol' && S.rsi) realTime(); sfx.push(); say(`${d.name} ${amount} ${d.unit} given (${r1(amount / d.conc)} mL).`);
     if (drug === 'propofol' && S.mon.cuff && S.pt.nibp.interval > 60) { S.pt.nibp.interval = 60; S.flags.cuff1 = sim.t; }
   },
@@ -742,7 +742,7 @@ function hint0(probe) {
     if (!has('mv') && !nmb) { if (sim.apl < 12) return aplTo20('mv', 'Then the bag can push gas into the lungs.'); if (!S.jaw && !S.lma) return H('patient', 'Lift the jaw.', 'It pulls the tongue off the back of the throat.', 'jaw', 'head'); return H('patient', 'Squeeze the bag. Watch the chest rise.', 'Prove you can ventilate before you paralyse. If you cannot, you can still wake the patient.', 'squeeze', 'head'); }
     if (!nmb) return H('drugs', 'Give rocuronium.', 'Or succinylcholine.');
     const lastN = Math.max(-1, ...pt.given.filter(x => x.drug === 'rocuronium' || x.drug === 'succinylcholine').map(x => x.t));
-    if (nmb && pt.tof === 4 && pt.t - lastN > 200) return H('drugs', 'Four twitches: no paralytic working. Rocuronium 0.6–1.2 mg/kg.', '');
+    if (nmb && pt.tof > 0 && pt.t - lastN > 200) return H('drugs', pt.tof === 4 ? 'Four twitches: no paralytic working. Rocuronium 0.6–1.2 mg/kg.' : 'Still twitching. Give more paralytic.', '');
     const off = S.rsi && sim.spo2 >= 93 && !has('intubAttempt');   // a full stomach: no mask breaths unless the saturation falls or a first attempt has failed
     if (S.rsi && sim.spo2 < 93 && pt.tof > 0) { const why = 'The saturation is falling: gentle breaths now matter more than the full stomach.'; if (sim.apl < 12) return aplTo20('rsi', why, 'Saturation falling. '); if (!S.jaw) return H('patient', 'Lift the jaw.', why, 'jaw', 'head'); if (sim.spo2 < 90) return H('patient', 'Gentle breaths on the bag until the saturation recovers.', why, 'squeeze', 'head'); }
     if (pt.tof > 0) { const sux = pt.Ce.succinylcholine > pt.Ce.rocuronium || (has('d_succinylcholine') && !has('d_rocuronium')), p = clamp(Math.max((pt.t - lastN) / (sux ? 60 : 130) * 0.9, pt.block / 0.9), 0, 1), why = 'Intubating before full relaxation risks coughing, trauma and a failed attempt.';
@@ -896,7 +896,7 @@ function score() {
   add('Ventilator set for this patient', 7, !onVent ? 0 : (tvk >= 5.9 && tvk <= 8.1 ? 4 : tvk >= 5 && tvk <= 9 ? 2 : 0) + (M.peep >= 4 && M.peep <= 8 ? 1.5 : 0) + (co2ok ? 1.5 : 0), onVent ? `Tidal volume ${Math.round(M.tv * 1000)} mL is ${r1(tvk)} mL/kg of ideal weight (${Math.round(pt.ibw)} kg); aim for 6–8. PEEP ${M.peep}. End-tidal CO2 ${Math.round(M.etco2)}.` : 'The patient was never put on the ventilator.', true);
   // Awake and paralysed before the tube (the propofol wore off, or was too little) counts here too, not only a late vapor.
   const ap = S.awakePar || 0, asleep = !has('intub') ? 0 : M.awareT < 15 ? (M.mac >= 0.6 ? 7 : 4) : M.awareT < 60 ? 3 : 0;
-  add('Kept the patient asleep (anesthetic on in time)', 7, ap < 5 ? asleep : Math.min(asleep, ap < 15 ? 5 : ap < 60 ? 3 : 0), ap >= 5 ? `Awake and paralysed for ${Math.round(ap)} s: the propofol wore off, or was too little, before the gas took over. Keep the time from propofol to vapor short, and top up if it drags.` : M.awareT >= 15 ? `Paralysed with too little anesthetic for ${Math.round(M.awareT)} s: a risk of awareness. Start the vapor as soon as the tube is confirmed.` : `End-tidal agent is only ${r1(M.mac)} MAC. Aim for about 0.8–1.2.`, true);
+  add('Kept the patient asleep (anesthetic on in time)', 7, ap < 5 ? asleep : Math.min(asleep, ap < 15 ? 5 : ap < 60 ? 3 : 1), ap >= 5 ? `Awake and paralysed for ${Math.round(ap)} s: the propofol wore off, or was too little, before the gas took over. Keep the time from propofol to vapor short, and top up if it drags.` : M.awareT >= 15 ? `Paralysed with too little anesthetic for ${Math.round(M.awareT)} s: a risk of awareness. Start the vapor as soon as the tube is confirmed.` : `End-tidal agent is only ${r1(M.mac)} MAC. Aim for about 0.8–1.2.`, true);
   const fgf = M.fgf;
   add('Fresh gas turned down for maintenance', 3, !onVent ? 0 : (fgf <= 3.05 ? 2 : 0) + ((M.fio2 || 100) < 90 || (M.mix != null && M.mix < 0.9) ? 1 : 0), `Fresh gas ${r1(fgf)} L/min, FiO2 ${Math.round(M.fio2 || 0)}%. About 2 L/min with some air is typical.`);   // air in the fresh gas counts as soon as it is set: the measured percent takes minutes to follow at low flow
   add('Blood pressure kept up', 6, pt.lowMapT < 45 ? 6 : pt.lowMapT < 150 ? 3 : 0, `Mean pressure was under 65 for ${Math.round(pt.lowMapT)} s (lowest ${Math.round(pt.minMap)}). Cycle the cuff often after induction and treat early.`);
